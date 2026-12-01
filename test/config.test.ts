@@ -69,17 +69,18 @@ describe('resolveConfig', () => {
     expect(c.cognitiveComplexity).toEqual({ enabled: true, threshold: 15 });
     expect(c.jsxComplexity).toEqual({ enabled: true, threshold: 15 });
     expect(c.godClass.enabled).toBe(true);
-    expect(c.godFunction?.enabled).toBe(false);
+    expect(c.godFunction).toEqual({ enabled: true, minMembers: 12, minClusters: 2, sizeMembers: 30 });
     expect(c.multipleExportedClasses).toEqual({ enabled: true, maxPerFile: 1 });
   });
 
-  it('enables God Function explicitly with default or overridden thresholds', () => {
+  it('resolves God Function thresholds, opt-out, and legacy configs', () => {
     expect(resolveConfig({ godFunction: {} }).godFunction).toMatchObject({ enabled: true, sizeMembers: 30 });
     expect(resolveConfig({ godFunction: { sizeMembers: 40 } }).godFunction).toMatchObject({
       enabled: true,
       sizeMembers: 40,
     });
     expect(resolveConfig({ godFunction: false }).godFunction?.enabled).toBe(false);
+    expect(resolveConfig({ godFunction: { sizeComplexity: 90 } }).godFunction).toEqual(DEFAULT_CONFIG.godFunction);
   });
 
   it('overrides a scalar threshold', () => {

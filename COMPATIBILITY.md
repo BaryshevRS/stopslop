@@ -1,6 +1,6 @@
 # Compatibility
 
-Last updated: 2.1.0 (2026-11-22)
+Last updated: 3.0.0 (2026-12-01)
 
 StopSlop follows Semantic Versioning. Stable surfaces change incompatibly only
 in a major release. Experimental surfaces may change in a minor release; such
@@ -27,6 +27,13 @@ Review new findings before accepting them into a baseline. The experimental
 God Function check is disabled unless explicitly enabled. There are no new
 deprecations.
 
+## Version 3.0.0
+
+God Function runs by default and can add findings to an existing CI gate. Set
+`"godFunction": false` to disable it. JSON report schema version 7 removes
+`thresholds.godFunction.sizeComplexity`. Finding details report
+`data.nestedComplexity` and `data.totalComplexity`.
+
 ## Runtime support
 
 - Node.js 22.13 or later.
@@ -36,4 +43,5 @@ deprecations.
 
 ## Deprecations
 
-None.
+Version 3.0.0 deprecates `godFunction.sizeComplexity`. The setting is
+accepted in existing configs and ignored.

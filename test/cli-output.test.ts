@@ -4,6 +4,48 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
+it('gates God Function by default at twelve locals and two groups', () => {
+  const root = process.cwd();
+  const fixture = mkdtempSync(join(tmpdir(), 'stopslop-cli-god-function-'));
+  const makeScope = (rightCount: number) => {
+    const left = Array.from({ length: 6 }, (_, index) => `function a${index}() { return left; }`);
+    const right = Array.from({ length: rightCount }, (_, index) => `function b${index}() { return right; }`);
+
+    return `export function owner(left, right) { ${[...left, ...right].join('\n')} }`;
+  };
+
+  const run = () =>
+    spawnSync(
+      process.execPath,
+      ['--import', 'tsx', join(root, 'src', 'cli.ts'), fixture, '--fast', '--format', 'json'],
+      { cwd: root, encoding: 'utf8' },
+    );
+
+  try {
+    writeFileSync(join(fixture, 'at-minimum.ts'), makeScope(6));
+    writeFileSync(join(fixture, 'below-minimum.ts'), makeScope(5));
+
+    const enabled = run();
+    expect(enabled.status, enabled.stderr).toBe(1);
+    const report = JSON.parse(enabled.stdout);
+    expect(report.schemaVersion).toBe(7);
+    expect(report.thresholds.godFunction).toEqual({ enabled: true, minMembers: 12, minClusters: 2, sizeMembers: 30 });
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]).toMatchObject({
+      file: 'at-minimum.ts',
+      kind: 'god-function',
+      data: { axis: 'dispersion', members: 12, groupCount: 2 },
+    });
+
+    writeFileSync(join(fixture, 'stopslop.json'), JSON.stringify({ godFunction: false }));
+    const disabled = run();
+    expect(disabled.status, disabled.stderr).toBe(0);
+    expect(JSON.parse(disabled.stdout).findings).toEqual([]);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
 it('writes complete large reports to a pipe before exiting with findings', () => {
   const root = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), 'stopslop-cli-output-'));

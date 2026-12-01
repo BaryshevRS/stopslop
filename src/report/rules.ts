@@ -73,10 +73,10 @@ const RULES: Record<FindingKind, Omit<RuleHelp, 'helpUri'>> = {
     config: 'godClass',
   },
   'god-function': {
-    summary: 'Function contains several extraction candidates or a large amount of nested logic',
+    summary: 'Function contains several groups of local functions or many local functions in one scope',
     why:
       'Local functions can be easy to follow on their own while their enclosing scope mixes ' +
-      'several jobs or contains a large amount of nested logic. The dependency graph connects ' +
+      'several jobs or grows hard to navigate. The dependency graph connects ' +
       'local functions to the bindings they capture and gives widely shared dependencies less ' +
       'weight (SArF).',
     fix:

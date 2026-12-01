@@ -191,8 +191,6 @@ export interface GodFunctionGate {
   minMembers: number;
   minClusters: number;
   sizeMembers: number;
-  /** Sum of the independent scores of the nested functions. */
-  sizeComplexity: number;
 }
 
 export interface MultiClassGate {

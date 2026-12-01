@@ -5,6 +5,7 @@ import type { FindingKind } from '../types.js';
 import { rulesFor } from './rules.js';
 
 /**
+ * 7: `thresholds.godFunction` drops the retired `sizeComplexity` threshold.
  * 6: `god-function` and `jsx-cognitive-complexity` add findings and thresholds. The core corpus percentile
  *    still uses the original signals; the current score uses the new rules.
  *    Optional `gitBase` records the Git ref, resolved commit, and suppression counts.
@@ -20,7 +21,7 @@ import { rulesFor } from './rules.js';
  *    field when a baseline is applied (findings then hold only the new ones).
  * 2: added slop score, LOC, and the Stage-2 finding kinds (clones, dead code).
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const KINDS: FindingKind[] = [
   'god-module',
@@ -38,6 +39,8 @@ const KINDS: FindingKind[] = [
 
 /** Stable, versioned JSON for agents/CI. Sets replaced with sorted arrays. */
 export function toJson(result: AnalyzeResult): string {
+  const { enabled, minMembers, minClusters, sizeMembers } = result.config.godFunction ?? DEFAULT_GOD_FUNCTION;
+
   return JSON.stringify(
     {
       schemaVersion: SCHEMA_VERSION,
@@ -60,7 +63,7 @@ export function toJson(result: AnalyzeResult): string {
         jsxComplexity: jsxComplexityGate(result.config),
         godModule: result.config.godModule,
         godClass: result.config.godClass,
-        godFunction: result.config.godFunction ?? DEFAULT_GOD_FUNCTION,
+        godFunction: { enabled, minMembers, minClusters, sizeMembers },
         multipleExportedClasses: result.config.multipleExportedClasses,
         duplicates: result.config.duplicates,
         deadCode: result.config.deadCode,

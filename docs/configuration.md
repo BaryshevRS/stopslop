@@ -4,8 +4,6 @@ stopslop reads `stopslop.json` from the analyzed directory (or `--config <path>`
 Every field is optional and merged over the defaults, so a config only needs the
 knobs you want to change. The existing class and module thresholds were calibrated
 on a 22-repo TypeScript corpus. [Calibration](thresholds.md)
-The example below enables the experimental `godFunction` check; it is disabled
-when omitted.
 
 The CLI validates StopSlop-owned fields at runtime as well as publishing the
 schema: unknown properties, wrong types, and out-of-range values are errors
@@ -20,7 +18,7 @@ rather than silently ignored configuration.
   "jsxComplexity": 15,
   "godModule": { "minMembers": 15, "minClusters": 3, "minComplexity": 150, "sizeMembers": 37, "sizeComplexity": 350 },
   "godClass": { "minMembers": 12, "minClusters": 3, "minComplexity": 90, "sizeMembers": 30, "sizeComplexity": 200 },
-  "godFunction": { "minMembers": 12, "minClusters": 2, "sizeMembers": 30, "sizeComplexity": 90 },
+  "godFunction": { "minMembers": 12, "minClusters": 2, "sizeMembers": 30 },
   "multipleExportedClasses": { "maxPerFile": 1 },
   "duplicates": { "minTokens": 50, "minLines": 5, "ignoreIdentifiers": false, "ignoreLiterals": false },
   "deadCode": { "exports": true, "dependencies": true, "files": true, "orphans": true, "production": false },
@@ -116,9 +114,8 @@ demand more distinct responsibilities before flagging dispersion.
 
 ### `godFunction` — object | false
 
-This experimental check is **disabled by default**. Set `"godFunction": {}`
-to enable it with the thresholds below, or provide an object with overrides.
-Once enabled, its findings affect the score and exit code like other findings.
+This check is **enabled by default**. Provide an object to override its thresholds
+or set `"godFunction": false` to disable it. Its findings affect the score and exit code.
 
 Examines functions that contain local functions or callbacks. The dispersion
 check uses [SArF](https://arxiv.org/abs/1306.2096) to find groups of local
@@ -132,14 +129,16 @@ across the boundary. Use `--details` for every group in the terminal.
 | `minMembers` | Minimum local functions for the dispersion check | 12 |
 | `minClusters` | Minimum candidate groups with at least two functions each | 2 |
 | `sizeMembers` | Local function count that triggers a size finding | 30 |
-| `sizeComplexity` | Sum of nested functions' independent complexities that triggers a size finding | 90 |
 
-Dispersion requires both thresholds. The size check requires either threshold
-and at least two directly nested functions. The complexity sum includes
-inline JSX callbacks and deeper nested functions. Candidate grouping uses
-declarations and callbacks registered directly in the function body. For
-React imports, a `useState` or `useReducer` setter resolves to its state binding.
-These default thresholds are provisional.
+Dispersion requires both the local function and group minimums. The size check
+uses the local function count. Both checks examine scopes with at least two
+directly nested functions. Candidate grouping uses declarations and callbacks
+registered directly in the function body. For React imports, a `useState` or
+`useReducer` setter resolves to its state binding.
+
+Finding details include the complexity sum, including inline JSX callbacks and
+deeper nested functions. The former `godFunction.sizeComplexity` setting can
+be removed from existing configs.
 
 ### `multipleExportedClasses` — object | false
 

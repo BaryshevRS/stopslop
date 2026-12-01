@@ -27,9 +27,8 @@ upload. Node.js 22.13 or later is required.
   budgets. Nested callbacks get their own scores.
 - **God classes and god modules** that mix unrelated responsibilities or have
   grown into densely connected monoliths.
-- **God functions** whose nested logic exceeds a size budget or whose local
-  functions form several candidates for extraction. This experimental check is
-  opt-in: set `"godFunction": {}` in `stopslop.json`.
+- **God functions** with too many local functions in one scope or with several
+  dependency groups that suggest a split.
 - **Useful split boundaries** for god units when cohesion exposes responsibility
   groups that should move together.
 - **Copy-pasted blocks**, with optional identifier normalization to catch copies

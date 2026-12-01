@@ -123,7 +123,7 @@
       ]
     },
     "godFunction": {
-      "description": "Experimental; disabled by default. Set to an object to enable.",
+      "description": "Enabled by default. Set to false to disable.",
       "anyOf": [
         {
           "const": false
@@ -152,9 +152,9 @@
             },
             "sizeComplexity": {
               "type": "number",
-              "description": "Total nested complexity that triggers the size gate.",
-              "default": 90,
-              "minimum": 0
+              "minimum": 0,
+              "deprecated": true,
+              "description": "Legacy setting accepted for compatibility and ignored."
             }
           }
         }

@@ -79,13 +79,9 @@ export function collectClosureUnits(file: ParsedFile) {
   });
 }
 
-function closureSize(members: number, nestedComplexity: number, gate: GodFunctionGate): boolean {
-  return nestedComplexity >= gate.sizeComplexity || members >= gate.sizeMembers;
-}
-
-export function closureAxes(members: number, nestedComplexity: number, groups: number, gate: GodFunctionGate) {
+export function closureAxes(members: number, groups: number, gate: GodFunctionGate) {
   return {
-    size: closureSize(members, nestedComplexity, gate),
+    size: members >= gate.sizeMembers,
     dispersion: members >= gate.minMembers && groups >= gate.minClusters,
   };
 }
@@ -98,21 +94,19 @@ function closureFindings(
   const units = collectClosureUnits(file);
   const hook = reactHooks(file);
   const findings: Finding[] = [];
+  const minEligibleMembers = Math.min(gate.sizeMembers, gate.minMembers);
 
   for (const { unit, nested, nestedComplexity } of units) {
-    const highComplexity = nestedComplexity >= gate.sizeComplexity;
-
-    if (!highComplexity && nested.size < Math.min(gate.sizeMembers, gate.minMembers)) continue;
+    if (nested.size < minEligibleMembers) continue;
 
     const graph = extractClosureGraph(unit, nested, hook);
     const members = graph.functions.size;
 
-    // Inline callback bodies still count toward the scope-wide complexity.
-    if (!closureSize(members, nestedComplexity, gate) && members < gate.minMembers) continue;
+    if (members < minEligibleMembers) continue;
 
     const clusters = clusterDependencies(graph.dependencies);
     const groups = functionGroups(graph, unit, clusters);
-    const { dispersion, size } = closureAxes(members, nestedComplexity, groups.length, gate);
+    const { dispersion, size } = closureAxes(members, groups.length, gate);
 
     if (!dispersion && !size) continue;
 
@@ -134,7 +128,7 @@ function closureFindings(
 
     const message = dispersion
       ? `${unit.name} has ${members} local functions across ${groups.length} dependency groups`
-      : `${unit.name} has ${nested.size} directly nested functions and nested complexity ${nestedComplexity}`;
+      : `${unit.name} has ${members} local functions in one scope`;
 
     findings.push({
       kind: 'god-function',

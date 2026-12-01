@@ -46,13 +46,11 @@ export const DEFAULT_SCORE: ScoreConfig = {
   },
 };
 
-/** Provisional gates for closure size and extraction candidates. */
 export const DEFAULT_GOD_FUNCTION: GodFunctionGate = {
-  enabled: false,
+  enabled: true,
   minMembers: 12,
   minClusters: 2,
   sizeMembers: 30,
-  sizeComplexity: 90,
 };
 
 export const DEFAULT_JSX_COMPLEXITY: CognitiveGate = { enabled: true, threshold: 15 };
@@ -115,7 +113,12 @@ export interface StopSlopConfig {
   jsxComplexity?: number | false;
   godModule?: Partial<Omit<GodGate, 'enabled'>> | false;
   godClass?: Partial<Omit<GodGate, 'enabled'>> | false;
-  godFunction?: Partial<Omit<GodFunctionGate, 'enabled'>> | false;
+  godFunction?:
+    | (Partial<Omit<GodFunctionGate, 'enabled'>> & {
+        /** @deprecated Accepted for existing configs and ignored. */
+        sizeComplexity?: number;
+      })
+    | false;
   multipleExportedClasses?: Partial<Omit<MultiClassGate, 'enabled'>> | false;
   duplicates?: Partial<Omit<DuplicatesGate, 'enabled'>> | false;
   deadCode?: Partial<Omit<DeadCodeGate, 'enabled'>> | false;
@@ -314,6 +317,7 @@ function resolveScore(raw: StopSlopConfig['score']): ScoreConfig {
 export function resolveConfig(raw: StopSlopConfig | undefined): ResolvedConfig {
   validateConfig(raw);
   const c = raw ?? {};
+  const { sizeComplexity: _legacySizeComplexity, ...closureThresholds } = c.godFunction || {};
 
   return {
     cognitiveComplexity: resolveCognitive(c.cognitiveComplexity, DEFAULT_CONFIG.cognitiveComplexity),
@@ -323,7 +327,7 @@ export function resolveConfig(raw: StopSlopConfig | undefined): ResolvedConfig {
     ),
     godModule: resolveGate(c.godModule, DEFAULT_CONFIG.godModule),
     godClass: resolveGate(c.godClass, DEFAULT_CONFIG.godClass),
-    godFunction: resolveGate(c.godFunction, DEFAULT_GOD_FUNCTION),
+    godFunction: resolveGate(c.godFunction === false ? false : closureThresholds, DEFAULT_GOD_FUNCTION),
     multipleExportedClasses: resolveMultiClass(c.multipleExportedClasses),
     duplicates: resolveDuplicates(c.duplicates),
     deadCode: resolveDeadCode(c.deadCode),

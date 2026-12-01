@@ -57,9 +57,9 @@ describe('God Function', () => {
     expect(analyze(source, { godFunction: false })).toEqual([]);
   });
 
-  it('keeps a scope-wide finding when every local score is below the threshold', () => {
+  it('does not report a scope solely for aggregated complexity', () => {
     const handlers = Array.from(
-      { length: 10 },
+      { length: 12 },
       (_, i) => `const handler${i} = () => { if (a) { if (b) { if (c) { if (d) run(); } } } };`,
     );
 
@@ -67,21 +67,17 @@ describe('God Function', () => {
     const { file } = parseFile('example.ts', '/example.ts', source);
     expect(cognitiveComplexityAnalyzer().analyzeFile!(file!, { config: resolveConfig(undefined) })).toEqual([]);
     expect(analyze(source)).toEqual([]);
-    expect(analyze(source, { godFunction: {} })).toMatchObject([
-      {
-        symbol: 'owner',
-        data: { axis: 'size', nestedComplexity: 100, members: 10 },
-      },
-    ]);
+    expect(analyze(source, { godFunction: { sizeComplexity: 0 } })).toEqual([]);
   });
 
   it('reports many simple helpers even with very little branching', () => {
     const handlers = Array.from({ length: 30 }, (_, i) => `function handler${i}() { return state; }`);
-    expect(analyze(`function owner(state) { ${handlers.join('\n')} }`, { godFunction: {} })).toMatchObject([
+    expect(analyze(`function owner(state) { ${handlers.join('\n')} }`)).toMatchObject([
       {
-        data: { members: 30, nestedComplexity: 0 },
+        data: { axis: 'size', members: 30, nestedComplexity: 0 },
       },
     ]);
+    expect(analyze(`function owner(state) { ${handlers.slice(1).join('\n')} }`)).toEqual([]);
   });
 
   it('uses lexical bindings for shared state and tracks the output of useMemo', () => {

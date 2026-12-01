@@ -99,7 +99,7 @@ const schema: Schema = {
       sizeComplexity: numberProperty('Complexity threshold for the size gate.', 200),
     }),
     godFunction: {
-      description: 'Experimental; disabled by default. Set to an object to enable.',
+      description: 'Enabled by default. Set to false to disable.',
       ...objectOrFalse({
         minMembers: numberProperty('Minimum local functions for the dispersion gate.', DEFAULT_GOD_FUNCTION.minMembers),
         minClusters: numberProperty(
@@ -111,10 +111,12 @@ const schema: Schema = {
           'Local function count that triggers the size gate.',
           DEFAULT_GOD_FUNCTION.sizeMembers,
         ),
-        sizeComplexity: numberProperty(
-          'Total nested complexity that triggers the size gate.',
-          DEFAULT_GOD_FUNCTION.sizeComplexity,
-        ),
+        sizeComplexity: {
+          type: 'number',
+          minimum: 0,
+          deprecated: true,
+          description: 'Legacy setting accepted for compatibility and ignored.',
+        },
       }),
     },
     multipleExportedClasses: objectOrFalse({

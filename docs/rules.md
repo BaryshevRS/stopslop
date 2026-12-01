@@ -53,9 +53,9 @@ Class mixes unrelated responsibilities or has outgrown one unit.
 
 ## god-function
 
-Function contains several extraction candidates or a large amount of nested logic.
+Function contains several groups of local functions or many local functions in one scope.
 
-**Why it matters.** Local functions can be easy to follow on their own while their enclosing scope mixes several jobs or contains a large amount of nested logic. The dependency graph connects local functions to the bindings they capture and gives widely shared dependencies less weight (SArF).
+**Why it matters.** Local functions can be easy to follow on their own while their enclosing scope mixes several jobs or grows hard to navigate. The dependency graph connects local functions to the bindings they capture and gives widely shared dependencies less weight (SArF).
 
 **How to fix.** Use the extraction suggestions to inspect each candidate and the references across its boundary. Extract a cohesive group into a function, module, or custom Hook and make the remaining dependencies explicit. A size finding with no group calls for manual review.
 

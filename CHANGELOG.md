@@ -4,6 +4,18 @@ All notable changes to StopSlop will be documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0](https://github.com/BaryshevRS/stopslop/compare/v2.1.0...v3.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* JSON report schema 7 removes thresholds.godFunction.sizeComplexity. God Function runs by default and reports by local function count and SArF groups.
+
+### Features
+
+* add SArF extraction suggestions ([ca1cc0a](https://github.com/BaryshevRS/stopslop/commit/ca1cc0a667b5777f3bf79cce8f60497f732e15a1))
+* enable God Function by default ([427234e](https://github.com/BaryshevRS/stopslop/commit/427234e82726653bbe83d769ddf76df55a0eedee))
+
 ## [2.1.0](https://github.com/BaryshevRS/stopslop/compare/v2.0.0...v2.1.0) (2026-11-22)
 
 

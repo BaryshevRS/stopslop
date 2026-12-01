@@ -87,6 +87,16 @@ includes clone locations. `rules` holds, for each reported kind, its `summary`,
 `why`, `fix`, the `config` setting that tunes it, and a `helpUri` into
 [rules.md](rules.md), so the agent does not have to guess what a rule wants.
 
+When available, `extractions` lists advisory SArF groups for classes, modules,
+and functions. Each group lists functions and associated state with their
+source lines where available, plus incoming and outgoing static references.
+References use member IDs. `<owner>` refers to the body of the enclosing
+function and `<constructor>` to the class constructor. Check imports,
+inherited methods, and dynamic accesses in the source before moving a group.
+Advice is independent of findings, baseline suppression, the score, and the
+exit code. The regular text report previews the suggestions, and
+`--details` expands them.
+
 ## Run the check inside the agent session
 
 The repository is a plugin for Claude Code, Codex, and Cursor and an extension

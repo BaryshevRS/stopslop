@@ -135,3 +135,40 @@ it('clusters a directed graph by dedication through a shared utility', () => {
   );
   expect(groups.find(group => group.includes('start'))).not.toContain('next');
 });
+
+it('exposes calls from the enclosing body and suppresses shared-state-only advice', () => {
+  const { file } = parseFile(
+    'panel.ts',
+    '/panel.ts',
+    `
+    function panel(shared) {
+      function start(flag) { if (flag) stop(); shared(); }
+      function stop() { shared(); }
+      function first() { shared(); }
+      function second() { shared(); }
+      return [start, first, second];
+    }
+  `,
+  );
+
+  const config = resolveConfig({ godFunction: { sizeMembers: 4, minMembers: 4 } });
+  const ctx = { config, extractions: [] };
+
+  expect(godFunctionAnalyzer().analyzeFile!(file!, ctx)).toMatchObject([{ kind: 'god-function' }]);
+  expect(ctx.extractions).toMatchObject([
+    {
+      kind: 'god-function',
+      groups: [
+        {
+          functions: [{ id: 'start' }, { id: 'stop' }],
+          state: [],
+          incoming: [{ from: '<owner>', to: 'start' }],
+          outgoing: [
+            { from: 'start', to: 'shared' },
+            { from: 'stop', to: 'shared' },
+          ],
+        },
+      ],
+    },
+  ]);
+});

@@ -1,14 +1,11 @@
 import { relative, sep } from 'node:path';
 import pc from 'picocolors';
-import type { FunctionGroup } from '../analyzers/god-function.js';
 import { configFilePath } from '../config.js';
 import type { AnalyzeResult } from '../index.js';
 import type { SlopLevel } from '../score.js';
 import type { Finding } from '../types.js';
 
-// Terminal report — the face of the tool. Compact by default; `--details`
-// prints cluster composition (the ready-made refactor boundaries), hubs, and
-// every occurrence of a clone.
+// The compact report previews extraction groups and clone sites.
 
 const KIND_LABEL: Record<Finding['kind'], string> = {
   'god-module': 'god module',
@@ -28,6 +25,7 @@ const KIND_ORDER = Object.keys(KIND_LABEL) as Finding['kind'][];
 
 /** Findings per kind shown before collapsing into a "+N more" line. */
 const MAX_PER_KIND = 12;
+const MAX_EXTRACTION_GROUPS = 3;
 
 export function renderTerminal(result: AnalyzeResult, details: boolean): string {
   const lines: string[] = [];
@@ -64,7 +62,7 @@ export function renderTerminal(result: AnalyzeResult, details: boolean): string 
 
     lines.push('  ' + pc.green(msg));
     lines.push('');
-    lines.push(renderFooter(result).join('\n'));
+    lines.push(...renderExtractions(result, details), ...renderFooter(result));
 
     return lines.join('\n');
   }
@@ -93,9 +91,45 @@ export function renderTerminal(result: AnalyzeResult, details: boolean): string 
     }
   }
 
-  lines.push(...renderFooter(result));
+  lines.push(...renderExtractions(result, details), ...renderFooter(result));
 
   return lines.join('\n');
+}
+
+function renderExtractions(result: AnalyzeResult, details: boolean): string[] {
+  const { extractions } = result;
+
+  if (!extractions.length) return [];
+
+  const lines = ['', '  ' + pc.bold('Extraction suggestions')];
+
+  for (const unit of details ? extractions : extractions.slice(0, MAX_PER_KIND)) {
+    const symbol = unit.kind === 'god-module' ? '' : ` · ${unit.symbol}`;
+    lines.push(`  ${unit.file}:${unit.line}${symbol}`);
+
+    for (const group of details ? unit.groups : unit.groups.slice(0, MAX_EXTRACTION_GROUPS)) {
+      const functions = group.functions.map(({ name, line }) => (line === null ? name : `${name}:${line}`));
+      const list = (items: string[]) => (details ? items.join(', ') : previewList(items));
+      lines.push(`    Extract together: ${list(functions)}`);
+
+      if (group.state.length) lines.push(pc.dim(`      Local state: ${list(group.state.map(({ name }) => name))}`));
+
+      const links = (items: typeof group.incoming) => list(items.map(({ from, to }) => `${from} → ${to}`));
+
+      if (group.incoming.length) lines.push(pc.dim(`      Referenced by: ${links(group.incoming)}`));
+
+      if (group.outgoing.length) lines.push(pc.dim(`      Uses: ${links(group.outgoing)}`));
+    }
+  }
+
+  if (
+    !details &&
+    (extractions.length > MAX_PER_KIND || extractions.some(unit => unit.groups.length > MAX_EXTRACTION_GROUPS))
+  ) {
+    lines.push(pc.dim('  Use --details or --json for all extraction groups.'));
+  }
+
+  return lines;
 }
 
 /** The headline: one comparable number, with the densities it came from. */
@@ -199,20 +233,6 @@ function renderFinding(f: Finding, details: boolean): string {
     return out.join('\n');
   }
 
-  if (details && f.kind === 'god-function') {
-    const groups = (f.data?.groups as FunctionGroup[]) ?? [];
-
-    for (const group of groups) {
-      out.push('      ' + group.functions.map(({ name, line }) => `${name}:${line}`).join(', '));
-
-      if (group.state.length) out.push('        ' + pc.dim(`captured bindings: ${group.state.join(', ')}`));
-
-      if (group.externalDependencies.length) {
-        out.push('        ' + pc.dim(`boundary dependencies: ${group.externalDependencies.join(', ')}`));
-      }
-    }
-  }
-
   if (details && (f.kind === 'god-module' || f.kind === 'god-class')) {
     const axis = f.data?.axis as string | undefined;
     const groups = (f.data?.groups as string[][]) ?? [];
@@ -225,18 +245,18 @@ function renderFinding(f: Finding, details: boolean): string {
 
     if (axis === 'size' && groups.length < 3) {
       // densely coupled monolith — no clean automatic boundaries
-      out.push('      ' + pc.dim('densely coupled — no clean split boundaries; decompose by responsibility manually'));
+      out.push('      ' + pc.dim('LCOM4 reports low dispersion.'));
 
       // Only show partial grouping when there is real substructure (2+ groups),
       // not one giant blob.
       if (groups.length >= 2) {
-        out.push('      ' + pc.dim('partial grouping:'));
+        out.push('      ' + pc.dim('LCOM4 groups:'));
         groups.forEach((c, i) => {
           out.push('        ' + pc.dim(`${i + 1}.`) + ' ' + c.join(', '));
         });
       }
     } else {
-      out.push('      ' + pc.dim(`${groups.length} responsibility groups (suggested split boundaries):`));
+      out.push('      ' + pc.dim(`${groups.length} LCOM4 groups:`));
       groups.forEach((c, i) => {
         out.push('        ' + pc.dim(`${i + 1}.`) + ' ' + c.join(', '));
       });

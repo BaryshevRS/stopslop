@@ -2,9 +2,17 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import type { Analyzer, ConfigHint, Finding, ParsedFile, ProjectMetrics, ResolvedConfig } from './types.js';
+import type {
+  Analyzer,
+  ConfigHint,
+  ExtractionSuggestion,
+  Finding,
+  ParsedFile,
+  ProjectMetrics,
+  ResolvedConfig,
+} from './types.js';
 import { applyBaseline, fingerprint } from './baseline.js';
 import { discover } from './discover.js';
 import { parseFile } from './parse.js';
@@ -16,6 +24,7 @@ import { deadCodeAnalyzer } from './analyzers/dead-code.js';
 import { computeScore, type SlopScore } from './score.js';
 
 export type { Analyzer, ConfigHint, Finding, ResolvedConfig, ParsedFile } from './types.js';
+export type { ExtractionGroup, ExtractionLink, ExtractionMember, ExtractionSuggestion } from './types.js';
 export { loadConfig, resolveConfig, DEFAULT_CONFIG, type StopSlopConfig } from './config.js';
 export { computeScore, levelFor, type SlopScore, type SlopLevel } from './score.js';
 export {
@@ -32,6 +41,8 @@ export interface AnalyzeResult {
   /** Physical lines across the analyzed files. */
   loc: number;
   findings: Finding[];
+  /** Advisory candidates from static references, independent of the quality gate. */
+  extractions: ExtractionSuggestion[];
   slop: SlopScore;
   metrics: Partial<ProjectMetrics>;
   errors: string[];
@@ -85,6 +96,7 @@ export async function analyze(
   const notes: string[] = [];
   const configHints: ConfigHint[] = [];
   const findings: Finding[] = [];
+  const extractions: ExtractionSuggestion[] = [];
   const metrics: Partial<ProjectMetrics> = {};
   const referenceComplexity =
     config.duplicates.enabled &&
@@ -93,7 +105,7 @@ export async function analyze(
       ? { count: 0 }
       : undefined;
 
-  const ctx = { config, referenceComplexity };
+  const ctx = { config, referenceComplexity, extractions };
   let loc = 0;
 
   for (const abs of files) {
@@ -106,7 +118,7 @@ export async function analyze(
       continue;
     }
 
-    const relPath = relative(absRoot, abs).split(sep).join('/');
+    const relPath = relative(absRoot, abs).split(sep).join('/') || basename(abs);
     const result = parseFile(relPath, abs, source);
 
     if (!result.file) {
@@ -147,6 +159,7 @@ export async function analyze(
     fileCount: parsed.length,
     loc,
     findings,
+    extractions,
     slop: computeScore({ findings, loc, metrics, config, referenceComplexityCount: referenceComplexity?.count }),
     metrics,
     errors,

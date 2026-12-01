@@ -55,10 +55,9 @@ const RULES: Record<FindingKind, Omit<RuleHelp, 'helpUri'>> = {
       'too large and too complex to be one unit. Every change touches a file that does several ' +
       'jobs, and new code keeps landing in it because it is the file already open.',
     fix:
-      'Move each responsibility group to its own module; `--details` and the JSON report list ' +
-      'the groups found in the reference graph, the ready-made split boundaries. Members listed ' +
-      'as holding cohesion together are shared helpers: move them where every group can import ' +
-      'them. A size-axis finding has no clean boundaries, so split it by responsibility by hand.',
+      'Use the extraction suggestions to find functions and state that could move to a shared module. ' +
+      'Check the references in both directions and preserve the original exports where callers need them. ' +
+      'Use `--details` or JSON for every candidate.',
     config: 'godModule',
   },
   'god-class': {
@@ -68,9 +67,9 @@ const RULES: Record<FindingKind, Omit<RuleHelp, 'helpUri'>> = {
       'is too large and too complex to be one unit. Every change risks the unrelated behaviour ' +
       'next to it, and the class cannot be tested one responsibility at a time.',
     fix:
-      'Extract each responsibility group into its own class or set of functions, and let the ' +
-      'original delegate to them or disappear; `--details` and the JSON report list the groups. ' +
-      'A size-axis finding has no clean boundaries, so split it by responsibility by hand.',
+      'Use the extraction suggestions to find methods that could move to a helper or a smaller class. ' +
+      'Check which fields and methods the group still needs, then keep the original class as the entry point when callers need it. ' +
+      'Use `--details` or JSON for every candidate.',
     config: 'godClass',
   },
   'god-function': {
@@ -81,7 +80,7 @@ const RULES: Record<FindingKind, Omit<RuleHelp, 'helpUri'>> = {
       'local functions to the bindings they capture and gives widely shared dependencies less ' +
       'weight (SArF).',
     fix:
-      'Use `--details` or JSON to inspect each candidate and its external dependencies. ' +
+      'Use the extraction suggestions to inspect each candidate and the references across its boundary. ' +
       'Extract a cohesive group into a function, module, or custom Hook and make the remaining ' +
       'dependencies explicit. A size finding with no group calls for manual review.',
     config: 'godFunction',

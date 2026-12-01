@@ -120,3 +120,45 @@ describe('multiple exported classes', () => {
     expect(f!.data!.classes).toEqual(['A', 'B']);
   });
 });
+
+it('keeps state touched by a class constructor outside the extraction', () => {
+  const { file } = parseFile(
+    'store.ts',
+    '/store.ts',
+    `
+    class Store {
+      value = 0;
+      constructor(private readonly io: IO) { this.value = 1; }
+      open() { this.close(); this.io.read(); return this.value; }
+      close() { return this.value; }
+      unrelated() { if (this.value) return 1; }
+    }
+  `,
+  );
+
+  const config = {
+    ...STRUCT_CONFIG,
+    godClass: { ...STRUCT_CONFIG.godClass, sizeMembers: 3, sizeComplexity: 1 },
+  };
+
+  const ctx = { config, extractions: [] };
+
+  expect(structureAnalyzer().analyzeFile!(file!, ctx)).toMatchObject([{ kind: 'god-class' }]);
+  expect(ctx.extractions).toMatchObject([
+    {
+      kind: 'god-class',
+      symbol: 'Store',
+      groups: [
+        {
+          functions: [{ name: 'open' }, { name: 'close' }],
+          state: [],
+          outgoing: [
+            { from: 'close', to: 'value' },
+            { from: 'open', to: 'io' },
+            { from: 'open', to: 'value' },
+          ],
+        },
+      ],
+    },
+  ]);
+});

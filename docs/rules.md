@@ -37,7 +37,7 @@ Module mixes unrelated responsibilities or has outgrown one file.
 
 **Why it matters.** Its top-level definitions fall into groups that do not use each other, or the file is too large and too complex to be one unit. Every change touches a file that does several jobs, and new code keeps landing in it because it is the file already open.
 
-**How to fix.** Move each responsibility group to its own module; `--details` and the JSON report list the groups found in the reference graph, the ready-made split boundaries. Members listed as holding cohesion together are shared helpers: move them where every group can import them. A size-axis finding has no clean boundaries, so split it by responsibility by hand.
+**How to fix.** Use the extraction suggestions to find functions and state that could move to a shared module. Check the references in both directions and preserve the original exports where callers need them. Use `--details` or JSON for every candidate.
 
 **Tune or disable:** `godModule` in `stopslop.json`.
 
@@ -47,7 +47,7 @@ Class mixes unrelated responsibilities or has outgrown one unit.
 
 **Why it matters.** Its methods fall into groups that do not share state or call each other, or the class is too large and too complex to be one unit. Every change risks the unrelated behaviour next to it, and the class cannot be tested one responsibility at a time.
 
-**How to fix.** Extract each responsibility group into its own class or set of functions, and let the original delegate to them or disappear; `--details` and the JSON report list the groups. A size-axis finding has no clean boundaries, so split it by responsibility by hand.
+**How to fix.** Use the extraction suggestions to find methods that could move to a helper or a smaller class. Check which fields and methods the group still needs, then keep the original class as the entry point when callers need it. Use `--details` or JSON for every candidate.
 
 **Tune or disable:** `godClass` in `stopslop.json`.
 
@@ -57,7 +57,7 @@ Function contains several extraction candidates or a large amount of nested logi
 
 **Why it matters.** Local functions can be easy to follow on their own while their enclosing scope mixes several jobs or contains a large amount of nested logic. The dependency graph connects local functions to the bindings they capture and gives widely shared dependencies less weight (SArF).
 
-**How to fix.** Use `--details` or JSON to inspect each candidate and its external dependencies. Extract a cohesive group into a function, module, or custom Hook and make the remaining dependencies explicit. A size finding with no group calls for manual review.
+**How to fix.** Use the extraction suggestions to inspect each candidate and the references across its boundary. Extract a cohesive group into a function, module, or custom Hook and make the remaining dependencies explicit. A size finding with no group calls for manual review.
 
 **Tune or disable:** `godFunction` in `stopslop.json`.
 

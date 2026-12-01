@@ -307,7 +307,7 @@ function isValueRef(id: OxcNode, parent: OxcNode | null): boolean {
 // ── class-level reference resolution (this.<member>) ────────────────────────
 
 /** `this.X` accesses inside `root` where X ∈ targets. */
-export function resolveClassRefs(root: OxcNode, targets: Set<string>, self: string): Set<string> {
+export function resolveClassRefs(root: OxcNode, targets: Set<string>, self?: string): Set<string> {
   const refs = new Set<string>();
   (function visit(node: OxcNode): void {
     if (isTypeNode(node.type)) return;
@@ -423,13 +423,17 @@ export function extractModule(file: ParsedFile, complexityOf: (fnNode: OxcNode) 
 // ── class extraction ─────────────────────────────────────────────────────────
 
 /** Extract a CohesionUnit for each class declared in the file. */
-export function extractClasses(file: ParsedFile, complexityOf: (fnNode: OxcNode) => number): CohesionUnit[] {
+export function extractClasses(
+  file: ParsedFile,
+  complexityOf: (fnNode: OxcNode) => number,
+  { includeConstructorRefs = false }: { includeConstructorRefs?: boolean } = {},
+): CohesionUnit[] {
   const units: CohesionUnit[] = [];
   (function find(node: OxcNode): void {
     if (isTypeNode(node.type)) return;
 
     if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-      const unit = extractOneClass(file, node, complexityOf);
+      const unit = extractOneClass(file, node, complexityOf, includeConstructorRefs);
 
       if (unit) units.push(unit);
     }
@@ -444,6 +448,7 @@ function extractOneClass(
   file: ParsedFile,
   cls: OxcNode,
   complexityOf: (fnNode: OxcNode) => number,
+  includeConstructorRefs: boolean,
 ): CohesionUnit | null {
   const className = isNode(cls.id) ? String((cls.id as OxcNode).name) : '<anonymous>';
   const body = cls.body as OxcNode | undefined;
@@ -554,6 +559,7 @@ function extractOneClass(
     file: file.relPath,
     line: file.lineAt(cls.start),
     members,
+    ...(includeConstructorRefs && ctor ? { constructorRefs: resolveClassRefs(ctor, names) } : {}),
     clusters: [],
     hubs: [],
   };

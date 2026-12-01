@@ -38,3 +38,67 @@ it('writes complete large reports to a pipe before exiting with findings', () =>
     rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+it('reports weighted extraction candidates even when the LCOM4 gate is clean', () => {
+  const root = process.cwd();
+  const fixture = mkdtempSync(join(tmpdir(), 'stop-slop-cli-extraction-'));
+  const cli = join(root, 'src', 'cli.ts');
+
+  try {
+    writeFileSync(
+      join(fixture, 'stopslop.json'),
+      JSON.stringify({
+        godModule: { minMembers: 6, minClusters: 3, minComplexity: 1 },
+        cognitiveComplexity: false,
+      }),
+    );
+    writeFileSync(
+      join(fixture, 'sample.ts'),
+      [
+        'const local = 1;',
+        'export function first(flag: boolean) { if (flag) second(); return local; }',
+        'function second() { first(false); third(false); return local; }',
+        'function third(flag: boolean) { if (flag) fourth(); }',
+        'function fourth() { third(false); }',
+        'function fifth(flag: boolean) { if (flag) sixth(); }',
+        'function sixth() { fifth(false); }',
+      ].join('\n'),
+    );
+
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ['--import', 'tsx', cli, fixture, '--fast', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+
+    const text = run();
+    expect(text.status, text.stderr).toBe(0);
+    expect(text.stdout).toContain('Extraction suggestions');
+    expect(text.stdout).toContain('sample.ts:1');
+    expect(text.stdout).toContain('Extract together: first:2, second:3');
+    expect(text.stdout).toContain('Uses: second → third');
+    const json = run('--format', 'json');
+    expect(json.status, json.stderr).toBe(0);
+    const report = JSON.parse(json.stdout);
+    expect(report.findings).toEqual([]);
+    expect(report.extractions).toMatchObject([
+      {
+        kind: 'god-module',
+        file: 'sample.ts',
+        groups: expect.arrayContaining([
+          {
+            functions: [
+              { id: 'first', name: 'first', line: 2 },
+              { id: 'second', name: 'second', line: 3 },
+            ],
+            state: [{ id: 'local', name: 'local', line: 1 }],
+            incoming: [],
+            outgoing: [{ from: 'second', to: 'third' }],
+          },
+        ]),
+      },
+    ]);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});

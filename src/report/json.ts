@@ -9,7 +9,7 @@ import { rulesFor } from './rules.js';
  *    still uses the original signals; the current score uses the new rules.
  *    Optional `gitBase` records the Git ref, resolved commit, and suppression counts.
  *    Added within 6, nothing removed: `configHints` (what Knip reports missing
- *    from the configuration), `configFile` (where those settings are read), and
+ *    from the configuration), `configFile` (where those settings are read), advisory `extractions`, and
  *    `rules` (why each reported kind matters and what resolves it).
  * 5: `thresholds.knip` records the embedded Knip configuration that ran.
  * 4: `slop.percentile` — share of the 41-repo reference corpus (src/corpus.ts)
@@ -70,6 +70,7 @@ export function toJson(result: AnalyzeResult): string {
       },
       summary: summarize(result),
       findings: result.findings,
+      ...(result.extractions.length ? { extractions: result.extractions } : {}),
       // Keyed by finding kind, only the kinds reported: what an agent needs to
       // fix a finding without guessing what the rule wants.
       rules: rulesFor(result.findings),

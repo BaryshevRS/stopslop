@@ -32,6 +32,32 @@ export interface Finding {
   preliminary?: boolean;
 }
 
+export interface ExtractionMember {
+  id: string;
+  name: string;
+  line: number | null;
+}
+
+export interface ExtractionLink {
+  from: string;
+  to: string;
+}
+
+export interface ExtractionGroup {
+  functions: ExtractionMember[];
+  state: ExtractionMember[];
+  incoming: ExtractionLink[];
+  outgoing: ExtractionLink[];
+}
+
+export interface ExtractionSuggestion {
+  kind: 'god-module' | 'god-class' | 'god-function';
+  file: string;
+  symbol: string;
+  line: number;
+  groups: ExtractionGroup[];
+}
+
 /** A parsed source file with everything analyzers need, produced once per file. */
 export interface ParsedFile {
   /** Relative path from the analysis root, POSIX separators. */
@@ -74,6 +100,8 @@ export interface CohesionUnit {
   file: string;
   line: number;
   members: Member[];
+  /** Collected on request for extraction-boundary reports. */
+  constructorRefs?: ReadonlySet<string>;
   /** Connected components after hub removal — each a list of member names. */
   clusters: string[][];
   /** Members removed as glue (high fan-in) before recomputing components. */
@@ -90,6 +118,7 @@ export interface Analyzer {
 
 export interface AnalyzeContext {
   config: ResolvedConfig;
+  extractions?: ExtractionSuggestion[];
   /** Count scored by the original rule for comparison with the published corpus. */
   referenceComplexity?: { count: number };
 }

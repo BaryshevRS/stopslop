@@ -33,6 +33,7 @@ describe('rule help', () => {
       fileCount: 1,
       loc: 10,
       findings: [finding, { ...finding, symbol: 'other', line: 9 }],
+      extractions: [],
       slop: {},
       metrics: {},
       errors: [],

@@ -95,11 +95,14 @@ the defaults.
 | `sizeComplexity` | size/WMC axis: total complexity (WMC) that alone signals a monolith | 200 / 350 |
 
 - **Dispersion** fires when `members ≥ minMembers AND groups ≥ minClusters AND
-  Σcomplexity ≥ minComplexity` — a class doing several unrelated things, with
-  clean split boundaries in the report.
+  Σcomplexity ≥ minComplexity`. LCOM4 supplies the groups for this check.
 - **Size (WMC)** fires when `members ≥ sizeMembers AND Σcomplexity ≥
   sizeComplexity` — a densely-connected monolith too large to be one unit, even
-  if fully cohesive. Reported honestly as "no automatic split boundaries".
+  if fully cohesive.
+
+The regular terminal and JSON reports show SArF extraction suggestions for
+large classes and modules. A group can qualify for advice even if the LCOM4
+check produces no finding. See [the report format](ci-and-automation.md#give-structured-findings-to-a-coding-agent).
 
 Raise `size*` for fewer, higher-confidence size findings; raise `minClusters` to
 demand more distinct responsibilities before flagging dispersion.
@@ -121,8 +124,8 @@ Examines functions that contain local functions or callbacks. The dispersion
 check uses [SArF](https://arxiv.org/abs/1306.2096) to find groups of local
 functions and captured bindings. Each dependency edge gets weight equal to
 the reciprocal of the number of functions that reference its target.
-`--details` and JSON show candidate groups and the dependencies across each
-group's boundary.
+The terminal and JSON reports show candidate groups and their known references
+across the boundary. Use `--details` for every group in the terminal.
 
 | Field | Meaning | Default |
 |---|---|---:|

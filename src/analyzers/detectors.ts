@@ -1,19 +1,29 @@
-import type { Analyzer, CohesionUnit, Finding, GodGate, OxcNode, ParsedFile, ResolvedConfig } from '../types.js';
+import type {
+  AnalyzeContext,
+  Analyzer,
+  CohesionUnit,
+  Finding,
+  GodGate,
+  OxcNode,
+  ParsedFile,
+  ResolvedConfig,
+} from '../types.js';
 import { computeCognitiveComplexity } from './cognitive-complexity.js';
 import { extractClasses, extractModule } from './members.js';
 import { computeCohesion } from './cohesion.js';
+import { suggestStructureExtractions } from './extractions.js';
 
 // God Module / God Class detectors. Same cohesion engine, different extraction.
 // Gate = "enough members AND several independent clusters AND high total
 // complexity". We take the IDEA of a combined detection strategy from Marinescu
 // (ICSM 2004); the calibrated constants are ours.
 
-const complexityOf = (n: OxcNode): number => computeCognitiveComplexity(n, true);
+export const structureComplexityOf = (n: OxcNode): number => computeCognitiveComplexity(n, true);
 
-function functionCount(unit: CohesionUnit): number {
+export function functionCount(unit: CohesionUnit): number {
   return unit.members.filter(m => m.kind === 'function').length;
 }
-function totalComplexity(unit: CohesionUnit): number {
+export function totalComplexity(unit: CohesionUnit): number {
   return unit.members.reduce((sum, m) => sum + m.complexity, 0);
 }
 
@@ -46,20 +56,44 @@ type GodAxis = 'dispersion' | 'size' | null;
  *    connected class, so bulk is a separate axis.
  * Returns which axis fired (dispersion wins if both).
  */
+export function structureAxes(members: number, total: number, groups: number, gate: GodGate) {
+  return {
+    dispersion: members >= gate.minMembers && groups >= gate.minClusters && total >= gate.minComplexity,
+    size: members >= gate.sizeMembers && total >= gate.sizeComplexity,
+  };
+}
+
 function godAxis(unit: CohesionUnit, gate: GodGate): GodAxis {
-  const members = functionCount(unit);
-  const total = totalComplexity(unit);
   const { groups } = splitClusters(unit);
+  const { dispersion, size } = structureAxes(functionCount(unit), totalComplexity(unit), groups.length, gate);
 
-  if (members >= gate.minMembers && groups.length >= gate.minClusters && total >= gate.minComplexity) {
-    return 'dispersion';
+  return dispersion ? 'dispersion' : size ? 'size' : null;
+}
+
+function addExtractions(unit: CohesionUnit, gate: GodGate, axis: GodAxis, extractions: AnalyzeContext['extractions']) {
+  if (!extractions) return;
+
+  const members = functionCount(unit);
+  const complexity = totalComplexity(unit);
+  const potential = structureAxes(members, complexity, gate.minClusters, gate);
+
+  if (members < 3 || (!axis && !potential.dispersion && !potential.size)) return;
+
+  const groups = suggestStructureExtractions(unit, count => {
+    const weighted = structureAxes(members, complexity, count, gate);
+
+    return axis !== null || weighted.dispersion || weighted.size;
+  });
+
+  if (groups.length) {
+    extractions.push({
+      kind: unit.kind === 'class' ? 'god-class' : 'god-module',
+      file: unit.file,
+      symbol: unit.kind === 'class' ? unit.name : '<module>',
+      line: unit.line,
+      groups,
+    });
   }
-
-  if (members >= gate.sizeMembers && total >= gate.sizeComplexity) {
-    return 'size';
-  }
-
-  return null;
 }
 
 function cohesionData(unit: CohesionUnit, axis: GodAxis): Record<string, unknown> {
@@ -78,7 +112,7 @@ function cohesionData(unit: CohesionUnit, axis: GodAxis): Record<string, unknown
   };
 }
 
-function isBarrelFile(file: ParsedFile): boolean {
+export function isBarrelFile(file: ParsedFile): boolean {
   // A barrel is (almost) only re-exports: `export ... from '...'`.
   const body = (file.program.body as OxcNode[]) ?? [];
   let reexports = 0;
@@ -119,12 +153,13 @@ function countExportedClasses(file: ParsedFile): { count: number; firstLine: num
   return { count: names.length, firstLine, names };
 }
 
-function detectGodModule(file: ParsedFile, config: ResolvedConfig): Finding | null {
-  const unit = extractModule(file, complexityOf);
+function detectGodModule(file: ParsedFile, { config, extractions }: AnalyzeContext): Finding | null {
+  const unit = extractModule(file, structureComplexityOf);
   const cohesion = computeCohesion(unit.members, config.hubFanInRatio);
   unit.clusters = cohesion.clusters;
   unit.hubs = cohesion.hubs;
   const axis = godAxis(unit, config.godModule);
+  addExtractions(unit, config.godModule, axis, extractions);
 
   if (!axis) return null;
 
@@ -147,14 +182,15 @@ function detectGodModule(file: ParsedFile, config: ResolvedConfig): Finding | nu
   };
 }
 
-function detectGodClasses(file: ParsedFile, config: ResolvedConfig): Finding[] {
+function detectGodClasses(file: ParsedFile, { config, extractions }: AnalyzeContext): Finding[] {
   const findings: Finding[] = [];
 
-  for (const unit of extractClasses(file, complexityOf)) {
+  for (const unit of extractClasses(file, structureComplexityOf, { includeConstructorRefs: !!extractions })) {
     const cohesion = computeCohesion(unit.members, config.hubFanInRatio);
     unit.clusters = cohesion.clusters;
     unit.hubs = cohesion.hubs;
     const axis = godAxis(unit, config.godClass);
+    addExtractions(unit, config.godClass, axis, extractions);
 
     if (!axis) continue;
 
@@ -202,19 +238,20 @@ function detectMultipleExportedClasses(file: ParsedFile, config: ResolvedConfig)
   };
 }
 
-function analyzeFile(file: ParsedFile, config: ResolvedConfig): Finding[] {
+function analyzeFile(file: ParsedFile, ctx: AnalyzeContext): Finding[] {
   if (isBarrelFile(file)) return [];
 
+  const { config } = ctx;
   const findings: Finding[] = [];
 
   if (config.godModule.enabled) {
-    const f = detectGodModule(file, config);
+    const f = detectGodModule(file, ctx);
 
     if (f) findings.push(f);
   }
 
   if (config.godClass.enabled) {
-    findings.push(...detectGodClasses(file, config));
+    findings.push(...detectGodClasses(file, ctx));
   }
 
   if (config.multipleExportedClasses.enabled) {
@@ -229,8 +266,6 @@ function analyzeFile(file: ParsedFile, config: ResolvedConfig): Finding[] {
 export function structureAnalyzer(): Analyzer {
   return {
     name: 'structure',
-    analyzeFile(file, ctx) {
-      return analyzeFile(file, ctx.config);
-    },
+    analyzeFile,
   };
 }

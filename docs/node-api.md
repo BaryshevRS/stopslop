@@ -29,6 +29,10 @@ describes the complete analyzed repository. Check `errors` before trusting a
 result; `notes` explains non-fatal skips by project-level engines, and
 `configHints` lists what Knip reports as missing from `stopslop.json#knip`.
 
+`extractions` contains advisory groups of functions, their local state, and
+known references across each boundary. An entry can appear even when there
+is no corresponding entry in `findings`.
+
 ## Load `stopslop.json`
 
 `loadConfig` reads `stopslop.json` from the analysis root and returns the

@@ -50,6 +50,7 @@ function issue(over: Partial<Issue> & Pick<Issue, 'type' | 'filePath' | 'symbol'
 function map(raw: Issues, gate: Partial<DeadCodeGate> = {}, analyzed = ['src/a.ts', 'src/dead.ts']) {
   return mapIssues(raw, {
     root: ROOT,
+    packageRoot: ROOT,
     gate: { ...DEFAULT_CONFIG.deadCode, ...gate },
     analyzed: new Set(analyzed),
   });

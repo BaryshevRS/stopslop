@@ -81,6 +81,16 @@ Block of code is copied in more than one place.
 
 **Tune or disable:** `duplicates` in `stopslop.json`.
 
+## import-cycle
+
+Runtime imports form a cycle.
+
+**Why it matters.** Modules in a cycle can read each other before initialization and become harder to change independently.
+
+**How to fix.** Follow the reported chain and break one dependency. Move shared runtime code into a module both sides can import, or use `import type` if an edge only needs types. Use `knip.cycles.allow` for an intentional cycle.
+
+**Tune or disable:** `knip.rules.cycles` in `stopslop.json`.
+
 ## unused-export
 
 Export is not imported anywhere.

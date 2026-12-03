@@ -224,6 +224,8 @@ function countKinds(findings: Finding[]): KindCounts {
         // construction, so a weight would add noise to a number whose budgets
         // were calibrated without it. Report it, do not grade on it.
         break;
+      case 'import-cycle': // Reported for the gate independently of the calibrated score.
+        break;
       default:
         break; // multiple-exported-classes and duplicates are scored elsewhere
     }

@@ -58,6 +58,22 @@ export async function createKnipOptions(
       isSession: true,
     });
 
+    // Knip's --cycles narrows the issue set. Enable cycles alongside the
+    // default checks, while honoring an explicit issue filter or rule.
+    const { include, exclude, rules } = knipOptions.parsedConfig;
+    const cycleRule = rules?.cycles ?? 'warn';
+
+    if (
+      !knipOptions.isReportCycles &&
+      (include ?? []).every(type => type === 'nsExports' || type === 'nsTypes') &&
+      !exclude?.includes('cycles') &&
+      cycleRule !== 'off'
+    ) {
+      knipOptions.isReportCycles = true;
+      knipOptions.includedIssueTypes.cycles = true;
+      knipOptions.rules.cycles = cycleRule;
+    }
+
     // These paths are the only bootstrap-derived values consumed by a session.
     // parsedConfig/workspaces/catalog contents have already been loaded.
     // Knip keeps graph keys and its cwd in POSIX form, including on Windows.

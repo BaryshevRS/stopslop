@@ -108,6 +108,14 @@ const RULES: Record<FindingKind, Omit<RuleHelp, 'helpUri'>> = {
       'Renaming variables does not hide a copy when `duplicates.ignoreIdentifiers` is on.',
     config: 'duplicates',
   },
+  'import-cycle': {
+    summary: 'Runtime imports form a cycle',
+    why: 'Modules in a cycle can read each other before initialization and become harder to change independently.',
+    fix:
+      'Follow the reported chain and break one dependency. Move shared runtime code into a module both sides can ' +
+      'import, or use `import type` if an edge only needs types. Use `knip.cycles.allow` for an intentional cycle.',
+    config: 'knip.rules.cycles',
+  },
   'unused-export': {
     summary: 'Export is not imported anywhere',
     why:

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { analyze, type AnalyzeResult } from '../src/index.js';
 import { toJson } from '../src/report/json.js';
+import { toSarif } from '../src/report/sarif.js';
 import { renderTerminal } from '../src/report/terminal.js';
 
 // StopSlop drives Knip through a bootstrap directory so that no project-local
@@ -85,6 +86,92 @@ describe('Knip plugins through the bootstrap', () => {
     const result = await run(fixture({ ...withVitest, 'package.json': '{"name":"p","main":"./src/index.ts"}' }));
 
     expect(kinds(result, 'unused-file')).toContain('vitest.config.ts');
+  });
+});
+
+describe('import cycles', () => {
+  const project = {
+    'package.json': '{"name":"p","main":"./src/b.ts"}',
+    'src/a.ts': '\nimport "./b.js";\nexport type Options = { active: boolean };\n',
+    'src/b.ts': '\n\nimport "./a.js";\n',
+    'src/unused.ts': 'export const unused = true;\n',
+  };
+
+  it('reports the runtime loop and its import sites alongside dead code', async () => {
+    const root = fixture(project);
+    const result = await run(root);
+    const cycle = result.findings.find(finding => finding.kind === 'import-cycle');
+
+    expect(cycle).toMatchObject({
+      file: 'src/a.ts',
+      symbol: 'src/a.ts → src/b.ts',
+      line: 2,
+      severity: 'warn',
+      data: {
+        occurrences: [
+          { file: 'src/a.ts', startLine: 2, specifier: './b.js' },
+          { file: 'src/b.ts', startLine: 3, specifier: './a.js' },
+        ],
+      },
+    });
+    expect(kinds(result, 'import-cycle')).toEqual(['src/a.ts']);
+    expect(kinds(result, 'unused-file')).toContain('src/unused.ts');
+    expect(renderTerminal(result, false)).toContain('src/a.ts → src/b.ts → src/a.ts');
+    expect(JSON.parse(toJson(result)).summary['import-cycle']).toBe(1);
+    expect(JSON.parse(toSarif(result)).runs[0].results).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'import-cycle',
+        level: 'warning',
+        locations: [
+          { physicalLocation: { artifactLocation: { uri: 'src/a.ts' }, region: { startLine: 2 } } },
+          { physicalLocation: { artifactLocation: { uri: 'src/b.ts' }, region: { startLine: 3 } } },
+        ],
+      }),
+    );
+
+    const subdir = join(root, 'src');
+    expect(kinds(await analyze(subdir, loadConfig(subdir)), 'import-cycle')).toEqual(['a.ts']);
+  });
+
+  it.each([
+    { rules: { cycles: 'off' } },
+    { exclude: ['cycles'] },
+    { include: ['files'] },
+    { cycles: { allow: [['src/a.ts', 'src/b.ts']] } },
+  ])('honors Knip cycle configuration %j and preserves dead code findings', async knip => {
+    const result = await run(fixture({ ...project, 'stopslop.json': JSON.stringify({ knip }) }));
+
+    expect(kinds(result, 'import-cycle')).toEqual([]);
+    expect(kinds(result, 'unused-file')).toContain('src/unused.ts');
+  });
+
+  it('respects StopSlop ignores for the entire chain', async () => {
+    const result = await run(fixture({ ...project, 'stopslop.json': '{"ignore":["src/b.ts"]}' }));
+
+    expect(kinds(result, 'import-cycle')).toEqual([]);
+  });
+
+  it('skips type-only edges', async () => {
+    const result = await run(
+      fixture({
+        ...project,
+        'src/b.ts': 'import type { Options } from "./a.js";\nexport const options: Options = { active: true };\n',
+      }),
+    );
+
+    expect(kinds(result, 'import-cycle')).toEqual([]);
+  });
+
+  it('includes dynamic edges only when enabled in Knip', async () => {
+    const dynamicProject = { ...project, 'src/b.ts': 'void import("./a.js");\n' };
+    const result = await run(fixture(dynamicProject));
+    const enabled = await run(
+      fixture({ ...dynamicProject, 'stopslop.json': '{"knip":{"cycles":{"dynamicImports":true}}}' }),
+    );
+
+    expect(kinds(result, 'import-cycle')).toEqual([]);
+    expect(kinds(enabled, 'import-cycle')).toEqual(['src/a.ts']);
+    expect(enabled.slop).toEqual(result.slop);
   });
 });
 

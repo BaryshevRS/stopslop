@@ -14,6 +14,7 @@ export type FindingKind =
   | 'unused-export' // Knip
   | 'unused-dependency' // Knip
   | 'unused-file' // Knip
+  | 'import-cycle' // Knip
   | 'orphan-feature'; // Knip's module graph — dead in production, kept by its own test
 
 export type Severity = 'info' | 'warn';

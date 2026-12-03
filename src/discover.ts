@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 
@@ -163,6 +164,33 @@ export interface DiscoverOptions {
   skipGeneratedCheck?: boolean;
 }
 
+/** Git can collapse ignored untracked trees without hiding tracked files inside them. */
+function gitIgnoredPaths(root: string): Set<string> {
+  try {
+    const output = execFileSync(
+      'git',
+      [
+        '-c',
+        'core.fsmonitor=false',
+        'ls-files',
+        '-z',
+        '--others',
+        '--ignored',
+        '--exclude-standard',
+        '--directory',
+        '--',
+        '.',
+      ],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 },
+    );
+
+    return new Set(output.split('\0').map(path => path.replace(/\/$/, '')));
+  } catch {
+    // Directory scans also work outside Git worktrees and on hosts without Git.
+    return new Set();
+  }
+}
+
 /** Recursively find analyzable source files under `root`. */
 export function discover(root: string, options: DiscoverOptions): string[] {
   const absRoot = resolve(root);
@@ -172,6 +200,10 @@ export function discover(root: string, options: DiscoverOptions): string[] {
   const stat = statSync(absRoot);
 
   if (stat.isFile()) return [absRoot];
+
+  const gitIgnored = gitIgnoredPaths(absRoot);
+
+  if (gitIgnored.has('.')) return [];
 
   const walkDir = (dir: string): void => {
     let entries: import('node:fs').Dirent[];
@@ -189,7 +221,7 @@ export function discover(root: string, options: DiscoverOptions): string[] {
       const abs = dir + sep + entry.name;
       const rel = relative(absRoot, abs).split(sep).join('/');
 
-      if (userIgnore.some(re => re.test(rel))) continue;
+      if (gitIgnored.has(rel) || userIgnore.some(re => re.test(rel))) continue;
 
       if (entry.isDirectory()) {
         if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;

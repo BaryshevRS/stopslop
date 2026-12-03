@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -13,6 +14,48 @@ describe('globToRegExp', () => {
     expect(globToRegExp('**/*.generated.ts').test('a/b/x.generated.ts')).toBe(true);
     expect(globToRegExp('src/**').test('src/a/b.ts')).toBe(true);
   });
+});
+
+it('honors Git ignores without losing tracked or new source files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'stopslop-discover-git-'));
+
+  try {
+    const options = { cwd: root, stdio: 'ignore' as const };
+    execFileSync('git', ['init'], options);
+    mkdirSync(join(root, 'src'));
+    mkdirSync(join(root, 'storybook-static'));
+    writeFileSync(join(root, '.gitignore'), 'storybook-static/\n');
+    writeFileSync(join(root, 'src/.gitignore'), '*.local.ts\n!keep.local.ts\n');
+
+    for (const file of [
+      'src/tracked.local.ts',
+      'src/ignored.local.ts',
+      'src/keep.local.ts',
+      'src/fresh file.ts',
+      'storybook-static/bundle.js',
+    ]) {
+      writeFileSync(join(root, file), 'export const value = 1;\n');
+    }
+
+    execFileSync('git', ['add', '-f', 'src/tracked.local.ts'], options);
+
+    const visible = ['fresh file.ts', 'keep.local.ts', 'tracked.local.ts'];
+    expect(discover(root, { ignore: [] })).toEqual(visible.map(file => join(root, 'src', file)));
+    expect(discover(join(root, 'src'), { ignore: ['keep.local.ts'] })).toEqual([
+      join(root, 'src/fresh file.ts'),
+      join(root, 'src/tracked.local.ts'),
+    ]);
+    expect(discover(join(root, 'storybook-static'), { ignore: [] })).toEqual([]);
+    const explicit = join(root, 'storybook-static/bundle.js');
+    expect(discover(explicit, { ignore: [] })).toEqual([explicit]);
+
+    const trackedArtifact = join(root, 'storybook-static/tracked.js');
+    writeFileSync(trackedArtifact, 'export const value = 2;\n');
+    execFileSync('git', ['add', '-f', 'storybook-static/tracked.js'], options);
+    expect(discover(join(root, 'storybook-static'), { ignore: [] })).toEqual([trackedArtifact]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 describe('discover', () => {

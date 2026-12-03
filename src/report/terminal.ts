@@ -15,6 +15,7 @@ const KIND_LABEL: Record<Finding['kind'], string> = {
   'jsx-cognitive-complexity': 'complex JSX render',
   'multiple-exported-classes': 'multi-class file',
   'duplicate-code': 'clone',
+  'import-cycle': 'import cycle',
   'unused-export': 'unused export',
   'unused-dependency': 'unused dep',
   'unused-file': 'unused file',
@@ -207,7 +208,7 @@ function renderFooter(result: AnalyzeResult): string[] {
   }
 
   // Attribution is not optional: two of the four checks are other people's engines.
-  lines.push('  ' + pc.dim('clones: Clone Alert  ·  dead code: Knip'));
+  lines.push('  ' + pc.dim('clones: Clone Alert  ·  dead code and import cycles: Knip'));
   lines.push('');
 
   return lines;
@@ -303,6 +304,7 @@ function tagFor(f: Finding): string {
     case 'cognitive-complexity':
     case 'jsx-cognitive-complexity':
     case 'duplicate-code':
+    case 'import-cycle':
       return pc.bgYellow(pc.black(label));
     case 'unused-export':
     case 'unused-dependency':

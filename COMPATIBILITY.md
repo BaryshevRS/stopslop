@@ -1,6 +1,6 @@
 # Compatibility
 
-Last updated: 3.0.0 (2026-12-01)
+Last updated: 3.1.0 (2026-12-03)
 
 StopSlop follows Semantic Versioning. Stable surfaces change incompatibly only
 in a major release. Experimental surfaces may change in a minor release; such
@@ -26,6 +26,16 @@ identities and new JSX findings can cause a previously passing gate to fail.
 Review new findings before accepting them into a baseline. The experimental
 God Function check is disabled unless explicitly enabled. There are no new
 deprecations.
+
+## Version 3.1.0
+
+Knip reports runtime import cycles by default. The `import-cycle` finding can
+fail a CI gate and can be accepted in a baseline. To disable the check, set
+`knip.rules.cycles` to `"off"` in `stopslop.json`. JSON schema version 7 includes
+the new finding kind and summary count.
+
+Directory scans inside a Git worktree skip ignored untracked files. Tracked
+files and new files outside Git's ignore patterns remain eligible for analysis.
 
 ## Version 3.0.0
 

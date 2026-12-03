@@ -34,6 +34,7 @@ upload. Node.js 22.13 or later is required.
 - **Copy-pasted blocks**, with optional identifier normalization to catch copies
   whose variables were renamed.
 - **Dead exports, dependencies, and files.**
+- **Circular runtime imports**, with the file chain and import locations from Knip.
 - **Orphan features** kept alive only by their own paired test but called by no
   production code.
 - **Files exporting multiple classes**, a common sign that generation kept
@@ -290,7 +291,7 @@ stopslop [path]            analyze a directory or file (default: .)
   --format <fmt>           text (default) · json · sarif · shields
   --json                   alias for --format json
   --details, -d            show split groups, hubs, and all clone locations
-  --fast                   skip clone and dead-code analysis
+  --fast                   skip clones, dead code, and import cycles
   --config <file>          use a specific stopslop.json
   --base <ref>             gate on findings absent from a Git revision
   --baseline <file>        gate on findings absent from a baseline file

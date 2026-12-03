@@ -6,6 +6,7 @@ import { rulesFor } from './rules.js';
 
 /**
  * 7: `thresholds.godFunction` drops the retired `sizeComplexity` threshold.
+ *    `import-cycle` adds a finding kind and summary count.
  * 6: `god-function` and `jsx-cognitive-complexity` add findings and thresholds. The core corpus percentile
  *    still uses the original signals; the current score uses the new rules.
  *    Optional `gitBase` records the Git ref, resolved commit, and suppression counts.
@@ -30,6 +31,7 @@ const KINDS: FindingKind[] = [
   'duplicate-code',
   'cognitive-complexity',
   'jsx-cognitive-complexity',
+  'import-cycle',
   'unused-export',
   'unused-dependency',
   'unused-file',

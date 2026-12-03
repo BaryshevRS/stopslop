@@ -207,6 +207,10 @@ live symbol to look like an orphan. Orphans need Knip to see the test files at
 all, which means either a test-runner plugin it recognises or `entry` patterns
 covering the tests.
 
+The Knip session also reports [circular runtime imports](rules.md#import-cycle)
+among files in StopSlop's analysis scope. These warnings count for the CI gate.
+The slop score uses its existing four signals.
+
 ```json
 { "deadCode": { "files": false, "production": true } }
 ```
@@ -254,6 +258,12 @@ behaviour depends on. That is a style nit rather than the structural waste
 StopSlop reports. Set it back to `false` under `knip` to get Knip's own default;
 the granular per-symbol-type form works as documented upstream.
 
+Import cycle detection runs by default alongside the usual Knip issues.
+Set `knip.rules.cycles` to `"off"` to disable it, or use `knip.cycles.allow`
+for specific cycles. Type-only imports are excluded. Dynamic `import()` edges
+are checked when `knip.cycles.dynamicImports` is `true`. See the
+[Knip cycle configuration](https://knip.dev/reference/configuration#cycles).
+
 The package ships `schema.json`. Add
 `"$schema": "https://unpkg.com/stopslop/schema.json"` for editor completion,
 field descriptions, and validation. StopSlop consumes configuration only; it
@@ -297,6 +307,11 @@ into its real parts. Default **0.5**. Lower = more aggressive splitting.
 Extra glob patterns (matched against POSIX-relative paths) to exclude, on top of
 the built-in excludes (`node_modules`, `dist`/`build`, tests, fixtures, `.d.ts`,
 minified/bundled files, and generator subtrees such as openapi-generator).
+
+Directory scans inside a Git worktree also skip untracked paths ignored by Git,
+including nested `.gitignore` rules. Tracked files and new, unignored files
+remain eligible. The built-in and configured filters also work outside Git.
+Passing a source file directly selects that file explicitly.
 
 ```json
 { "ignore": ["**/*.generated.ts", "src/legacy/**"] }

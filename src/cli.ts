@@ -74,14 +74,14 @@ Options:
   --format <fmt>             text (default) · json · sarif · shields (badge JSON)
   --json                     alias for --format json
   --details, -d              show cluster composition, hubs, all clone sites
-  --fast                     AST checks only: skip clones and dead code
+  --fast                     AST checks only: skip clones, dead code and import cycles
   --config <file>            path to a stopslop.json config
   --base <ref>               gate only on findings absent from this Git revision
   --baseline <file>          gate only on findings not in this baseline file
   --update-baseline          write the current findings to --baseline and exit 0
   --help, -h                 show this help
 
-Checks: complexity, god module/class (own) · clones (Clone Alert) · dead code (Knip)
+Checks: complexity, god units (own) · clones (Clone Alert) · dead code and import cycles (Knip)
 Exit codes: 0 clean · 1 findings · 2 error
 
 Baseline: adopt an existing repo's findings, then fail only on new ones.

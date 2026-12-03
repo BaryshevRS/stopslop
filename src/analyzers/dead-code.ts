@@ -117,13 +117,14 @@ export function deadCodeAnalyzer(): Analyzer {
       // step with our ignore rules (tests, generated code, bundles).
       const analyzed = new Set(ctx.files.map(f => f.relPath));
 
-      return [...mapIssues(issues, { root: ctx.root, gate, analyzed }), ...orphans];
+      return [...mapIssues(issues, { root: ctx.root, packageRoot, gate, analyzed }), ...orphans];
     },
   };
 }
 
 export interface MapOptions {
   root: string;
+  packageRoot: string;
   gate: DeadCodeGate;
   /** Relative paths of the files stopslop itself analyzed. */
   analyzed: Set<string>;
@@ -188,7 +189,46 @@ export function mapIssues(issues: Issues, options: MapOptions): Finding[] {
     }
   }
 
+  for (const issue of flatten(issues.cycles)) {
+    const cycle = mapImportCycle(issue, options);
+
+    if (cycle) findings.push(cycle);
+  }
+
   return findings;
+}
+
+function mapImportCycle(issue: Issue, options: MapOptions): Finding | undefined {
+  const edges: { file: string; startLine?: number; specifier?: string }[] = [];
+
+  for (const edge of issue.symbols ?? []) {
+    // Knip's cycle symbols are relative to its package root, which can sit
+    // above the directory StopSlop was asked to scan.
+    const file = toRelative(resolve(options.packageRoot, edge.symbol), options.root);
+
+    if (!file || !options.analyzed.has(file)) return undefined;
+
+    edges.push({ file, startLine: edge.line, specifier: edge.specifier });
+  }
+
+  if (edges.length === 0) return undefined;
+
+  // Keep the baseline identity stable when Knip walks the same loop from a
+  // different entry point. Preserve the direction of the imports.
+  const start = edges.reduce((first, edge, i) => (edge.file < edges[first]!.file ? i : first), 0);
+  const occurrences = [...edges.slice(start), ...edges.slice(0, start)];
+  const { file, startLine } = occurrences[0]!;
+  const symbol = occurrences.map(edge => edge.file).join(' → ');
+
+  return {
+    kind: 'import-cycle',
+    file,
+    symbol,
+    line: startLine ?? 1,
+    severity: 'warn',
+    message: `circular imports: ${symbol} → ${file}`,
+    data: { occurrences },
+  };
 }
 
 function* flatten(...records: Issues[keyof Issues][]): Generator<Issue> {

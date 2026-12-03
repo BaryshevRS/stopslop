@@ -306,13 +306,14 @@ const KIND_ORDER: Record<Finding['kind'], number> = {
   'duplicate-code': 3,
   'cognitive-complexity': 4,
   'jsx-cognitive-complexity': 5,
+  'import-cycle': 6,
   // Leads the dead-code group: the only one of them that names exactly what to
   // delete, so it should not be buried under a list of plain unused exports.
-  'orphan-feature': 6,
-  'unused-export': 7,
-  'unused-dependency': 8,
-  'unused-file': 9,
-  'multiple-exported-classes': 10,
+  'orphan-feature': 7,
+  'unused-export': 8,
+  'unused-dependency': 9,
+  'unused-file': 10,
+  'multiple-exported-classes': 11,
 };
 
 function sortFindings(findings: Finding[]): void {

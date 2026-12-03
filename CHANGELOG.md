@@ -4,6 +4,13 @@ All notable changes to StopSlop will be documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0](https://github.com/BaryshevRS/stopslop/compare/v3.0.0...v3.1.0) (2026-12-03)
+
+
+### Features
+
+* detect import cycles and respect Git ignores ([e7c45c3](https://github.com/BaryshevRS/stopslop/commit/e7c45c355e4118ea49948cb769f11fb3bee450bd))
+
 ## [3.0.0](https://github.com/BaryshevRS/stopslop/compare/v2.1.0...v3.0.0) (2026-12-01)
 
 

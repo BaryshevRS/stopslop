@@ -4,6 +4,13 @@ All notable changes to StopSlop will be documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.1](https://github.com/BaryshevRS/stopslop/compare/v3.1.0...v3.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* exclude stopslop from unused dependencies ([7f76c95](https://github.com/BaryshevRS/stopslop/commit/7f76c95f4845a61ab1a39ebe3eb06bdb747f3d4a))
+
 ## [3.1.0](https://github.com/BaryshevRS/stopslop/compare/v3.0.0...v3.1.0) (2026-12-03)
 
 

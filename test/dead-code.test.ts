@@ -88,6 +88,22 @@ describe('dead code (Knip)', () => {
     ]);
   });
 
+  it('does not report StopSlop itself as an unused dependency', () => {
+    const findings = map(
+      issues({
+        dependencies: [
+          issue({ type: 'dependencies', filePath: '/repo/package.json', symbol: 'stopslop' }),
+          issue({ type: 'dependencies', filePath: '/repo/package.json', symbol: 'other' }),
+        ],
+        devDependencies: [
+          issue({ type: 'devDependencies', filePath: '/repo/packages/app/package.json', symbol: 'stopslop' }),
+        ],
+      }),
+    );
+
+    expect(findings.map(f => f.symbol)).toEqual(['other']);
+  });
+
   it('reports unused files as info, with the entry-point caveat', () => {
     const findings = map(
       issues({ files: [issue({ type: 'files', filePath: '/repo/src/dead.ts', symbol: 'dead.ts' })] }),

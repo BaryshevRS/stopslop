@@ -156,6 +156,9 @@ export function mapIssues(issues: Issues, options: MapOptions): Finding[] {
 
   if (gate.dependencies) {
     for (const issue of flatten(issues.dependencies, issues.devDependencies)) {
+      // StopSlop is often invoked directly, outside the project's source graph.
+      if (issue.symbol === 'stopslop') continue;
+
       // The finding lives in package.json, which may sit above the analyzed
       // path — report it relative anyway, an unused dependency is still slop.
       const file = toRelative(issue.filePath, options.root, { allowOutside: true }) ?? 'package.json';

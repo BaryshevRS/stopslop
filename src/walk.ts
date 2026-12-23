@@ -25,8 +25,36 @@ export function isTypeNode(type: string): boolean {
   return type.startsWith(TYPE_NODE_PREFIX) && !TYPE_NODES_TO_KEEP.has(type);
 }
 
-function isNode(value: unknown): value is OxcNode {
+export function isNode(value: unknown): value is OxcNode {
   return typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string';
+}
+
+/** The AST nodes in an array-valued field; empty when the field holds no array. */
+export function nodeList(value: unknown): OxcNode[] {
+  return Array.isArray(value) ? value.filter(isNode) : [];
+}
+
+/** Direct child nodes in source-field order. */
+export function childNodes(node: OxcNode): OxcNode[] {
+  const out: OxcNode[] = [];
+
+  for (const key in node) {
+    if (key === 'type' || key === 'start' || key === 'end') continue;
+
+    const value = node[key];
+
+    if (Array.isArray(value)) out.push(...nodeList(value));
+    else if (isNode(value)) out.push(value);
+  }
+
+  return out;
+}
+
+/** The declaration wrapped by `export …` or `export default …`, if there is one. */
+export function exportedDeclaration(node: OxcNode): OxcNode | undefined {
+  if (node.type !== 'ExportNamedDeclaration' && node.type !== 'ExportDefaultDeclaration') return undefined;
+
+  return isNode(node.declaration) ? node.declaration : undefined;
 }
 
 export interface Visitor {
@@ -40,43 +68,15 @@ export interface Visitor {
  * returning `false` prunes children (used to hand control to sub-walkers).
  */
 export function walk(root: OxcNode, visitor: Visitor): void {
-  const stack: Array<{ node: OxcNode; parent: OxcNode | null }> = [{ node: root, parent: null }];
-
-  // Iterative post-order is awkward; use recursion for clarity — TS ASTs are shallow.
   function visit(node: OxcNode, parent: OxcNode | null): void {
     if (isTypeNode(node.type)) return;
 
-    const descend = visitor.enter?.(node, parent);
-
-    if (descend !== false) {
-      for (const key in node) {
-        if (key === 'type' || key === 'start' || key === 'end') continue;
-
-        const value = node[key];
-
-        if (Array.isArray(value)) {
-          for (const child of value) if (isNode(child)) visit(child, node);
-        } else if (isNode(value)) {
-          visit(value, node);
-        }
-      }
+    if (visitor.enter?.(node, parent) !== false) {
+      for (const child of childNodes(node)) visit(child, node);
     }
 
     visitor.leave?.(node, parent);
   }
 
-  void stack;
   visit(root, null);
-}
-
-/** Collect direct + nested child nodes of a given type (skips type subtrees). */
-export function collect(root: OxcNode, type: string): OxcNode[] {
-  const out: OxcNode[] = [];
-  walk(root, {
-    enter(node) {
-      if (node.type === type) out.push(node);
-    },
-  });
-
-  return out;
 }

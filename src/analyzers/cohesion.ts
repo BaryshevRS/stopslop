@@ -1,4 +1,4 @@
-import type { CohesionUnit, Member } from '../types.js';
+import type { Member } from '../types.js';
 
 // LCOM4 cohesion graph (Hitz & Montazeri 1995) + hub exclusion (our heuristic).
 // Nodes are function-members; state members are shared connectors;
@@ -76,6 +76,24 @@ function byKind(members: Member[]): {
   return { functions, states, index };
 }
 
+/** Call edges: function-member A references function-member B. */
+function connectCalls(uf: UnionFind, active: Member[]): void {
+  const names = new Set(active.map(f => f.name));
+
+  for (const f of active) {
+    for (const r of f.refs) if (names.has(r)) uf.union(f.name, r);
+  }
+}
+
+/** Shared-state edges: functions touching the same state member are connected. */
+function connectSharedState(uf: UnionFind, active: Member[], states: Iterable<string>): void {
+  for (const s of states) {
+    const [first, ...rest] = active.filter(f => f.refs.has(s));
+
+    for (const f of rest) uf.union(first!.name, f.name);
+  }
+}
+
 /** Connected components over function-members, given a set of excluded members. */
 function components(functions: Member[], states: Set<string>, excluded: Set<string>): string[][] {
   const uf = new UnionFind();
@@ -83,31 +101,12 @@ function components(functions: Member[], states: Set<string>, excluded: Set<stri
 
   for (const f of active) uf.add(f.name);
 
-  const activeNames = new Set(active.map(f => f.name));
-
-  // call edges: A references function-member B
-  for (const f of active) {
-    for (const r of f.refs) {
-      if (excluded.has(r)) continue;
-
-      if (activeNames.has(r)) uf.union(f.name, r);
-    }
-  }
-
-  // shared-state edges: functions touching the same state member are connected
-  for (const s of states) {
-    if (excluded.has(s)) continue;
-
-    let prev: string | null = null;
-
-    for (const f of active) {
-      if (f.refs.has(s)) {
-        if (prev !== null) uf.union(prev, f.name);
-
-        prev = f.name;
-      }
-    }
-  }
+  connectCalls(uf, active);
+  connectSharedState(
+    uf,
+    active,
+    [...states].filter(s => !excluded.has(s)),
+  );
 
   return uf.components();
 }
@@ -149,13 +148,4 @@ export function computeCohesion(members: Member[], hubFanInRatio: number): Cohes
   const clusters = after.map(c => [...c].sort()).sort((a, b) => b.length - a.length || a[0]!.localeCompare(b[0]!));
 
   return { clusters, hubs, clustersBeforeHubs: before.length };
-}
-
-/** Fill clusters/hubs on a unit in place and return it. */
-export function annotateCohesion(unit: CohesionUnit, hubFanInRatio: number): CohesionUnit {
-  const { clusters, hubs } = computeCohesion(unit.members, hubFanInRatio);
-  unit.clusters = clusters;
-  unit.hubs = hubs;
-
-  return unit;
 }

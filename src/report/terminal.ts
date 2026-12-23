@@ -3,7 +3,7 @@ import pc from 'picocolors';
 import { configFilePath } from '../config.js';
 import type { AnalyzeResult } from '../index.js';
 import type { SlopLevel } from '../score.js';
-import type { Finding } from '../types.js';
+import type { ExtractionGroup, ExtractionLink, Finding } from '../types.js';
 
 // The compact report previews extraction groups and clone sites.
 
@@ -106,31 +106,36 @@ function renderExtractions(result: AnalyzeResult, details: boolean): string[] {
 
   for (const unit of details ? extractions : extractions.slice(0, MAX_PER_KIND)) {
     const symbol = unit.kind === 'god-module' ? '' : ` · ${unit.symbol}`;
-    lines.push(`  ${unit.file}:${unit.line}${symbol}`);
-
-    for (const group of details ? unit.groups : unit.groups.slice(0, MAX_EXTRACTION_GROUPS)) {
-      const functions = group.functions.map(({ name, line }) => (line === null ? name : `${name}:${line}`));
-      const list = (items: string[]) => (details ? items.join(', ') : previewList(items));
-      lines.push(`    Extract together: ${list(functions)}`);
-
-      if (group.state.length) lines.push(pc.dim(`      Local state: ${list(group.state.map(({ name }) => name))}`));
-
-      const links = (items: typeof group.incoming) => list(items.map(({ from, to }) => `${from} → ${to}`));
-
-      if (group.incoming.length) lines.push(pc.dim(`      Referenced by: ${links(group.incoming)}`));
-
-      if (group.outgoing.length) lines.push(pc.dim(`      Uses: ${links(group.outgoing)}`));
-    }
+    const groups = details ? unit.groups : unit.groups.slice(0, MAX_EXTRACTION_GROUPS);
+    lines.push(
+      `  ${unit.file}:${unit.line}${symbol}`,
+      ...groups.flatMap(group => renderExtractionGroup(group, details)),
+    );
   }
 
-  if (
-    !details &&
-    (extractions.length > MAX_PER_KIND || extractions.some(unit => unit.groups.length > MAX_EXTRACTION_GROUPS))
-  ) {
-    lines.push(pc.dim('  Use --details or --json for all extraction groups.'));
-  }
+  const truncated =
+    extractions.length > MAX_PER_KIND || extractions.some(unit => unit.groups.length > MAX_EXTRACTION_GROUPS);
+
+  if (!details && truncated) lines.push(pc.dim('  Use --details or --json for all extraction groups.'));
 
   return lines;
+}
+
+function renderExtractionGroup(group: ExtractionGroup, details: boolean): string[] {
+  const list = (items: string[]) => (details ? items.join(', ') : previewList(items));
+  const links = (items: ExtractionLink[]) => items.map(({ from, to }) => `${from} → ${to}`);
+  const functions = group.functions.map(({ name, line }) => (line === null ? name : `${name}:${line}`));
+
+  const context: [label: string, items: string[]][] = [
+    ['Local state', group.state.map(({ name }) => name)],
+    ['Referenced by', links(group.incoming)],
+    ['Uses', links(group.outgoing)],
+  ];
+
+  return [
+    `    Extract together: ${list(functions)}`,
+    ...context.filter(([, items]) => items.length).map(([label, items]) => pc.dim(`      ${label}: ${list(items)}`)),
+  ];
 }
 
 /** The headline: one comparable number, with the densities it came from. */
@@ -215,60 +220,59 @@ function renderFooter(result: AnalyzeResult): string[] {
 }
 
 function renderFinding(f: Finding, details: boolean): string {
-  const tag = tagFor(f);
-  const loc = pc.dim(`${f.file}:${f.line}`);
-  const out = [`  ${tag} ${f.message}`, `      ${loc}`];
+  const out = [`  ${tagFor(f)} ${f.message}`, `      ${pc.dim(`${f.file}:${f.line}`)}`];
 
-  if (f.kind === 'duplicate-code') {
-    const occurrences = (f.data?.occurrences as CloneOccurrence[]) ?? [];
-    // The first occurrence is already on the location line above.
-    const rest = occurrences.slice(1);
-    const list = details ? rest : rest.slice(0, 3);
-
-    for (const o of list) out.push('      ' + pc.dim(`also ${o.file}:${o.startLine}-${o.endLine}`));
-
-    if (!details && rest.length > list.length) {
-      out.push('      ' + pc.dim(`also +${rest.length - list.length} more`));
-    }
-
-    return out.join('\n');
-  }
-
-  if (details && (f.kind === 'god-module' || f.kind === 'god-class')) {
-    const axis = f.data?.axis as string | undefined;
-    const groups = (f.data?.groups as string[][]) ?? [];
-    const standalone = (f.data?.standalone as string[]) ?? [];
-    const hubs = (f.data?.hubs as string[]) ?? [];
-
-    if (hubs.length > 0) {
-      out.push('      ' + pc.dim('cohesion held together by: ') + pc.yellow(hubs.join(', ')));
-    }
-
-    if (axis === 'size' && groups.length < 3) {
-      // densely coupled monolith — no clean automatic boundaries
-      out.push('      ' + pc.dim('LCOM4 reports low dispersion.'));
-
-      // Only show partial grouping when there is real substructure (2+ groups),
-      // not one giant blob.
-      if (groups.length >= 2) {
-        out.push('      ' + pc.dim('LCOM4 groups:'));
-        groups.forEach((c, i) => {
-          out.push('        ' + pc.dim(`${i + 1}.`) + ' ' + c.join(', '));
-        });
-      }
-    } else {
-      out.push('      ' + pc.dim(`${groups.length} LCOM4 groups:`));
-      groups.forEach((c, i) => {
-        out.push('        ' + pc.dim(`${i + 1}.`) + ' ' + c.join(', '));
-      });
-
-      if (standalone.length > 0) {
-        out.push('      ' + pc.dim(`+ ${standalone.length} standalone: `) + pc.dim(previewList(standalone)));
-      }
-    }
-  }
+  if (f.kind === 'duplicate-code') out.push(...renderCloneSites(f, details));
+  else if (details && (f.kind === 'god-module' || f.kind === 'god-class')) out.push(...renderCohesion(f));
 
   return out.join('\n');
+}
+
+function renderCloneSites(f: Finding, details: boolean): string[] {
+  const occurrences = (f.data?.occurrences as CloneOccurrence[]) ?? [];
+  // The first occurrence is already on the location line above.
+  const rest = occurrences.slice(1);
+  const list = details ? rest : rest.slice(0, 3);
+  const hidden = rest.length - list.length;
+  const sites = list.map(o => `${o.file}:${o.startLine}-${o.endLine}`);
+
+  if (hidden > 0) sites.push(`+${hidden} more`);
+
+  return sites.map(site => '      ' + pc.dim(`also ${site}`));
+}
+
+function renderCohesion(f: Finding): string[] {
+  const groups = (f.data?.groups as string[][]) ?? [];
+  const standalone = (f.data?.standalone as string[]) ?? [];
+  const hubs = (f.data?.hubs as string[]) ?? [];
+  const out: string[] = [];
+
+  if (hubs.length > 0) {
+    out.push('      ' + pc.dim('cohesion held together by: ') + pc.yellow(hubs.join(', ')));
+  }
+
+  if (f.data?.axis === 'size' && groups.length < 3) {
+    // densely coupled monolith — no clean automatic boundaries
+    out.push('      ' + pc.dim('LCOM4 reports low dispersion.'));
+
+    // Only show partial grouping when there is real substructure (2+ groups),
+    // not one giant blob.
+    if (groups.length >= 2) out.push('      ' + pc.dim('LCOM4 groups:'), ...numberedGroups(groups));
+
+    return out;
+  }
+
+  out.push('      ' + pc.dim(`${groups.length} LCOM4 groups:`), ...numberedGroups(groups));
+
+  if (standalone.length > 0) {
+    out.push('      ' + pc.dim(`+ ${standalone.length} standalone: `) + pc.dim(previewList(standalone)));
+  }
+
+  return out;
+}
+
+function numberedGroups(groups: string[][]): string[] {
+  return groups.map((names, i) => '        ' + pc.dim(`${i + 1}.`) + ' ' + names.join(', '));
 }
 
 interface CloneOccurrence {

@@ -133,72 +133,78 @@ export interface MapOptions {
 /** Translate Knip's issue records into findings. Pure — the unit under test. */
 export function mapIssues(issues: Issues, options: MapOptions): Finding[] {
   const { gate } = options;
-  const findings: Finding[] = [];
 
-  if (gate.exports) {
+  return [
     // `types` = unused exported types; same class of problem as `exports`.
-    for (const issue of flatten(issues.exports, issues.types)) {
-      const file = toRelative(issue.filePath, options.root);
+    ...(gate.exports ? flatten(issues.exports, issues.types).flatMap(issue => mapUnusedExport(issue, options)) : []),
+    ...(gate.dependencies
+      ? flatten(issues.dependencies, issues.devDependencies).flatMap(issue => mapUnusedDependency(issue, options))
+      : []),
+    ...(gate.files ? flatten(issues.files).flatMap(issue => mapUnusedFile(issue, options)) : []),
+    ...flatten(issues.cycles).flatMap(issue => mapImportCycle(issue, options) ?? []),
+  ];
+}
 
-      if (!file || !options.analyzed.has(file)) continue;
+/** Relative path of the issue's file, when stopslop analyzed that file itself. */
+function analyzedFile(issue: Issue, options: MapOptions): string | undefined {
+  const file = toRelative(issue.filePath, options.root);
 
-      findings.push({
-        kind: 'unused-export',
-        file,
-        symbol: issue.symbol,
-        line: issue.line ?? 1,
-        severity: 'warn',
-        message: `unused export \`${issue.symbol}\`${issue.symbolType ? ` (${issue.symbolType})` : ''}`,
-        data: { symbolType: issue.symbolType },
-      });
-    }
-  }
+  return file && options.analyzed.has(file) ? file : undefined;
+}
 
-  if (gate.dependencies) {
-    for (const issue of flatten(issues.dependencies, issues.devDependencies)) {
-      // StopSlop is often invoked directly, outside the project's source graph.
-      if (issue.symbol === 'stopslop') continue;
+function mapUnusedExport(issue: Issue, options: MapOptions): Finding[] {
+  const file = analyzedFile(issue, options);
 
+  if (!file) return [];
+
+  return [
+    {
+      kind: 'unused-export',
+      file,
+      symbol: issue.symbol,
+      line: issue.line ?? 1,
+      severity: 'warn',
+      message: `unused export \`${issue.symbol}\`${issue.symbolType ? ` (${issue.symbolType})` : ''}`,
+      data: { symbolType: issue.symbolType },
+    },
+  ];
+}
+
+function mapUnusedDependency(issue: Issue, options: MapOptions): Finding[] {
+  // StopSlop is often invoked directly, outside the project's source graph.
+  if (issue.symbol === 'stopslop') return [];
+
+  return [
+    {
+      kind: 'unused-dependency',
       // The finding lives in package.json, which may sit above the analyzed
       // path — report it relative anyway, an unused dependency is still slop.
-      const file = toRelative(issue.filePath, options.root, { allowOutside: true }) ?? 'package.json';
-      findings.push({
-        kind: 'unused-dependency',
-        file,
-        symbol: issue.symbol,
-        line: issue.line ?? 1,
-        severity: 'warn',
-        message: `unused dependency \`${issue.symbol}\``,
-        data: { dev: issue.type === 'devDependencies' },
-      });
-    }
-  }
+      file: toRelative(issue.filePath, options.root, { allowOutside: true }) ?? 'package.json',
+      symbol: issue.symbol,
+      line: issue.line ?? 1,
+      severity: 'warn',
+      message: `unused dependency \`${issue.symbol}\``,
+      data: { dev: issue.type === 'devDependencies' },
+    },
+  ];
+}
 
-  if (gate.files) {
-    for (const issue of flatten(issues.files)) {
-      const file = toRelative(issue.filePath, options.root);
+function mapUnusedFile(issue: Issue, options: MapOptions): Finding[] {
+  const file = analyzedFile(issue, options);
 
-      if (!file || !options.analyzed.has(file)) continue;
+  if (!file) return [];
 
-      findings.push({
-        kind: 'unused-file',
-        file,
-        symbol: file,
-        line: 1,
-        severity: 'info',
-        message: 'file is not reachable from any entry point',
-        data: { caveat: 'depends on entry-point detection — verify before deleting' },
-      });
-    }
-  }
-
-  for (const issue of flatten(issues.cycles)) {
-    const cycle = mapImportCycle(issue, options);
-
-    if (cycle) findings.push(cycle);
-  }
-
-  return findings;
+  return [
+    {
+      kind: 'unused-file',
+      file,
+      symbol: file,
+      line: 1,
+      severity: 'info',
+      message: 'file is not reachable from any entry point',
+      data: { caveat: 'depends on entry-point detection — verify before deleting' },
+    },
+  ];
 }
 
 function mapImportCycle(issue: Issue, options: MapOptions): Finding | undefined {
@@ -234,12 +240,8 @@ function mapImportCycle(issue: Issue, options: MapOptions): Finding | undefined 
   };
 }
 
-function* flatten(...records: Issues[keyof Issues][]): Generator<Issue> {
-  for (const record of records) {
-    for (const bySymbol of Object.values(record)) {
-      yield* Object.values(bySymbol);
-    }
-  }
+function flatten(...records: Issues[keyof Issues][]): Issue[] {
+  return records.flatMap(record => Object.values(record).flatMap(bySymbol => Object.values(bySymbol)));
 }
 
 /** Absolute path → path relative to root (POSIX). Outside root → undefined. */

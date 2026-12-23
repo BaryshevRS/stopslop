@@ -1,6 +1,7 @@
 import type { FunctionUnit } from './cognitive-complexity.js';
-import { patternNames, resolveModuleRefs } from './members.js';
+import { directDeclarations, patternNames, resolveModuleRefs } from './module-refs.js';
 import type { OxcNode } from '../types.js';
+import { isNode, nodeList } from '../walk.js';
 import type { reactHooks } from './react-hooks.js';
 
 interface ClosureGraph {
@@ -20,96 +21,139 @@ export function extractClosureGraph(
   reactHook: ReturnType<typeof reactHooks>,
 ): ClosureGraph {
   const body = owner.node.body as OxcNode;
-  const statements = body.type === 'BlockStatement' ? (body.body as OxcNode[]) : [];
+  const statements = body.type === 'BlockStatement' ? nodeList(body.body) : [];
+  const bindings = ownerBindings(owner.node, statements);
+  const members = new ClosureMembers(children, bindings, reactHook);
+
+  for (const statement of statements) members.addStatement(statement);
+
+  return resolveGraph(owner.node, bindings, members);
+}
+
+/** Parameters, the function's own name, and everything declared directly in its body. */
+function ownerBindings(fn: OxcNode, statements: OxcNode[]): Set<string> {
   const bindings = new Set<string>();
-  const aliases = new Map<string, string>();
-  const functions = new Map<string, FunctionUnit>();
-  const memoOutputs = new Map<string, string>();
-  const excludedFromOwner = new Set<OxcNode>();
 
-  for (const param of owner.node.params as OxcNode[]) patternNames(param, bindings);
+  for (const param of nodeList(fn.params)) patternNames(param, bindings);
 
-  if (owner.node.id) patternNames(owner.node.id as OxcNode, bindings);
+  if (isNode(fn.id)) patternNames(fn.id, bindings);
 
-  for (const statement of statements) {
-    if (statement.type === 'VariableDeclaration') {
-      for (const declaration of statement.declarations as OxcNode[]) {
-        patternNames(declaration.id as OxcNode, bindings);
-      }
-    } else if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') {
-      if (statement.id) patternNames(statement.id as OxcNode, bindings);
+  for (const name of directDeclarations(statements)) bindings.add(name);
+
+  return bindings;
+}
+
+class ClosureMembers {
+  readonly functions = new Map<string, FunctionUnit>();
+  /** State setter → the state it writes. */
+  readonly aliases = new Map<string, string>();
+  /** `useMemo` callback → the variable holding its result. */
+  readonly memoOutputs = new Map<string, string>();
+  /** Hook calls that belong to a member rather than to the owner's own code. */
+  readonly memberCalls = new Set<OxcNode>();
+
+  constructor(
+    private readonly children: ReadonlyMap<OxcNode, FunctionUnit>,
+    private readonly bindings: ReadonlySet<string>,
+    private readonly reactHook: ReturnType<typeof reactHooks>,
+  ) {}
+
+  addStatement(statement: OxcNode): void {
+    switch (statement.type) {
+      case 'FunctionDeclaration':
+        this.register(statement, identifierName(statement.id));
+        break;
+      case 'VariableDeclaration':
+        for (const declaration of nodeList(statement.declarations)) this.addVariable(declaration);
+
+        break;
+      case 'ExpressionStatement':
+        this.addCall(statement.expression as OxcNode);
+        break;
     }
   }
 
-  function register(node: OxcNode | undefined, binding?: string): string | undefined {
-    const fn = node && children.get(node);
+  private register(node: OxcNode | undefined, binding?: string): string | undefined {
+    const fn = node && this.children.get(node);
 
     if (!fn) return undefined;
 
     const name = binding ?? fn.name;
-    functions.set(name, fn);
+    this.functions.set(name, fn);
 
     return name;
   }
 
-  for (const statement of statements) {
-    if (statement.type === 'FunctionDeclaration') {
-      register(statement, (statement.id as OxcNode | null)?.name as string | undefined);
-    } else if (statement.type === 'VariableDeclaration') {
-      for (const declaration of statement.declarations as OxcNode[]) {
-        const id = declaration.id as OxcNode;
-        const init = declaration.init as OxcNode | null;
+  private addVariable({ id, init }: OxcNode): void {
+    if (!isNode(init)) return;
 
-        if (!init) continue;
+    const binding = identifierName(id);
+    this.register(init, binding);
 
-        const binding = id.type === 'Identifier' ? String(id.name) : undefined;
-        register(init, binding);
+    if (init.type !== 'CallExpression') return;
 
-        if (init.type !== 'CallExpression') continue;
+    switch (this.reactHook(init.callee as OxcNode, this.bindings)) {
+      case 'useCallback':
+        this.addMemoized(init, binding);
+        break;
+      case 'useMemo': {
+        const name = this.addMemoized(init);
 
-        const hook = reactHook(init.callee as OxcNode, bindings);
-        const args = init.arguments as OxcNode[];
+        if (name && binding) this.memoOutputs.set(name, binding);
 
-        if (hook === 'useCallback' || hook === 'useMemo') {
-          const name = register(args[0], hook === 'useCallback' ? binding : undefined);
-
-          if (name) {
-            excludedFromOwner.add(init);
-
-            if (hook === 'useMemo' && binding) memoOutputs.set(name, binding);
-          }
-        } else if ((hook === 'useState' || hook === 'useReducer') && id.type === 'ArrayPattern') {
-          const [state, setter] = id.elements as (OxcNode | null)[];
-
-          if (state?.type === 'Identifier' && setter?.type === 'Identifier') {
-            aliases.set(String(setter.name), String(state.name));
-          }
-        }
+        break;
       }
-    } else if (statement.type === 'ExpressionStatement') {
-      const expression = statement.expression as OxcNode;
-
-      if (expression.type === 'CallExpression') {
-        for (const arg of expression.arguments as OxcNode[]) register(arg);
-
-        const hook = reactHook(expression.callee as OxcNode, bindings);
-
-        if (hook === 'useEffect' || hook === 'useLayoutEffect') {
-          const [callback] = expression.arguments as OxcNode[];
-
-          if (callback && children.has(callback)) excludedFromOwner.add(expression);
-        }
-      }
+      case 'useState':
+      case 'useReducer':
+        this.addStateAlias(id as OxcNode);
+        break;
     }
   }
 
+  private addMemoized(call: OxcNode, binding?: string): string | undefined {
+    const name = this.register(nodeList(call.arguments)[0], binding);
+
+    if (name) this.memberCalls.add(call);
+
+    return name;
+  }
+
+  /** `const [state, setState] = …` — writing through the setter touches the state. */
+  private addStateAlias(pattern: OxcNode): void {
+    if (pattern.type !== 'ArrayPattern') return;
+
+    const [state, setter] = (pattern.elements as unknown[]).map(identifierName);
+
+    if (state !== undefined && setter !== undefined) this.aliases.set(setter, state);
+  }
+
+  /** Callbacks handed to a bare call, such as an effect or a subscription. */
+  private addCall(call: OxcNode): void {
+    if (call.type !== 'CallExpression') return;
+
+    const args = nodeList(call.arguments);
+
+    for (const arg of args) this.register(arg);
+
+    const hook = this.reactHook(call.callee as OxcNode, this.bindings);
+    const isEffect = hook === 'useEffect' || hook === 'useLayoutEffect';
+
+    if (isEffect && args[0] && this.children.has(args[0])) this.memberCalls.add(call);
+  }
+}
+
+function identifierName(node: unknown): string | undefined {
+  return isNode(node) && node.type === 'Identifier' ? String(node.name) : undefined;
+}
+
+function resolveGraph(owner: OxcNode, bindings: ReadonlySet<string>, members: ClosureMembers): ClosureGraph {
+  const { functions, aliases, memoOutputs, memberCalls } = members;
   const dependencies = new Map<string, Set<string>>();
+  const normalize = (refs: ReadonlySet<string>) => new Set([...refs].map(ref => aliases.get(ref) ?? ref));
 
   for (const binding of bindings) {
     if (!aliases.has(binding)) dependencies.set(binding, new Set());
   }
-
-  const normalize = (refs: ReadonlySet<string>) => new Set([...refs].map(ref => aliases.get(ref) ?? ref));
 
   for (const [name, member] of functions) {
     const refs = normalize(resolveModuleRefs(member.node, bindings, name, {}));
@@ -120,9 +164,7 @@ export function extractClosureGraph(
     dependencies.set(name, refs);
   }
 
-  for (const member of functions.values()) excludedFromOwner.add(member.node);
+  const skip = new Set([...memberCalls, ...[...functions.values()].map(member => member.node)]);
 
-  const ownerRefs = normalize(resolveModuleRefs(owner.node, bindings, '', { skip: excludedFromOwner }));
-
-  return { functions, dependencies, ownerRefs };
+  return { functions, dependencies, ownerRefs: normalize(resolveModuleRefs(owner, bindings, '', { skip })) };
 }

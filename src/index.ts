@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type {
+  AnalyzeContext,
   Analyzer,
   ConfigHint,
   ExtractionSuggestion,
   Finding,
   ParsedFile,
+  ProjectContext,
   ProjectMetrics,
   ResolvedConfig,
 } from './types.js';
@@ -109,49 +111,17 @@ export async function analyze(
   let loc = 0;
 
   for (const abs of files) {
-    let source: string;
+    const file = readSourceFile(absRoot, abs, errors);
 
-    try {
-      source = readFileSync(abs, 'utf8');
-    } catch (err) {
-      errors.push(`read failed: ${abs}: ${(err as Error).message}`);
-      continue;
-    }
+    if (!file) continue;
 
-    const relPath = relative(absRoot, abs).split(sep).join('/') || basename(abs);
-    const result = parseFile(relPath, abs, source);
-
-    if (!result.file) {
-      errors.push(...result.errors);
-      continue;
-    }
-
-    parsed.push(result.file);
-    loc += countLines(source);
-
-    for (const analyzer of analyzers) {
-      if (analyzer.analyzeFile) {
-        try {
-          findings.push(...analyzer.analyzeFile(result.file, ctx));
-        } catch (err) {
-          errors.push(`${analyzer.name} failed on ${relPath}: ${(err as Error).message}`);
-        }
-      }
-    }
+    parsed.push(file);
+    loc += countLines(file.source);
+    findings.push(...analyzeSourceFile(file, analyzers, ctx, errors));
   }
 
   const projectCtx = { root: absRoot, files: parsed, config, notes, configHints, metrics };
-
-  for (const analyzer of analyzers) {
-    if (!analyzer.analyzeProject) continue;
-
-    try {
-      findings.push(...(await analyzer.analyzeProject(projectCtx)));
-    } catch (err) {
-      errors.push(`${analyzer.name} failed: ${(err as Error).message}`);
-    }
-  }
-
+  findings.push(...(await analyzeWholeProject(projectCtx, analyzers, errors)));
   sortFindings(findings);
 
   return {
@@ -168,6 +138,52 @@ export async function analyze(
     config,
     elapsedMs: Math.round(performance.now() - start),
   };
+}
+
+/** Read and parse one file; a failure is recorded and the file is left out. */
+function readSourceFile(absRoot: string, abs: string, errors: string[]): ParsedFile | undefined {
+  let source: string;
+
+  try {
+    source = readFileSync(abs, 'utf8');
+  } catch (err) {
+    errors.push(`read failed: ${abs}: ${(err as Error).message}`);
+
+    return undefined;
+  }
+
+  const relPath = relative(absRoot, abs).split(sep).join('/') || basename(abs);
+  const result = parseFile(relPath, abs, source);
+
+  if (!result.file) errors.push(...result.errors);
+
+  return result.file ?? undefined;
+}
+
+function analyzeSourceFile(file: ParsedFile, analyzers: Analyzer[], ctx: AnalyzeContext, errors: string[]): Finding[] {
+  return analyzers.flatMap(analyzer => {
+    try {
+      return analyzer.analyzeFile?.(file, ctx) ?? [];
+    } catch (err) {
+      errors.push(`${analyzer.name} failed on ${file.relPath}: ${(err as Error).message}`);
+
+      return [];
+    }
+  });
+}
+
+async function analyzeWholeProject(ctx: ProjectContext, analyzers: Analyzer[], errors: string[]): Promise<Finding[]> {
+  const findings: Finding[] = [];
+
+  for (const analyzer of analyzers) {
+    try {
+      findings.push(...((await analyzer.analyzeProject?.(ctx)) ?? []));
+    } catch (err) {
+      errors.push(`${analyzer.name} failed: ${(err as Error).message}`);
+    }
+  }
+
+  return findings;
 }
 
 /** Gate the current working tree against findings present at a Git revision. */

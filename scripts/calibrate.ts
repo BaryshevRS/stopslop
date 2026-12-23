@@ -9,14 +9,14 @@
  * Writes docs/thresholds.md. Does NOT auto-edit defaults — a human copies the
  * recommended numbers into src/config.ts after reviewing the distribution.
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { discover } from '../src/discover.js';
 import { parseFile } from '../src/parse.js';
 import { computeCognitiveComplexity, collectFunctions } from '../src/analyzers/cognitive-complexity.js';
 import { extractClasses, extractModule } from '../src/analyzers/members.js';
 import { computeCohesion } from '../src/analyzers/cohesion.js';
-import type { CohesionUnit, OxcNode } from '../src/types.js';
+import type { CohesionUnit, OxcNode, ParsedFile } from '../src/types.js';
 
 interface Obs {
   value: number;
@@ -76,6 +76,74 @@ function row(name: string, obs: Obs[], loc: boolean): string {
   return `| ${name} | ${obs.length} | ${cells.join(' | ')} |`;
 }
 
+/** Metric observations pooled over the whole corpus. */
+class Observations {
+  readonly fnComplexity: Obs[] = [];
+  readonly classMembers: Obs[] = [];
+  readonly classGroups: Obs[] = [];
+  readonly classComplexity: Obs[] = [];
+  readonly moduleMembers: Obs[] = [];
+  readonly moduleGroups: Obs[] = [];
+  readonly moduleComplexity: Obs[] = [];
+
+  addFile(file: ParsedFile): void {
+    for (const fn of collectFunctions(file)) {
+      const loc = file.lineAt(fn.node.end) - file.lineAt(fn.node.start) + 1;
+      this.fnComplexity.push({ value: fn.complexity, weight: Math.max(1, loc) });
+    }
+
+    this.addModule(extractModule(file, complexityOf));
+
+    for (const cls of extractClasses(file, complexityOf)) this.addClass(cls);
+  }
+
+  private addModule(unit: CohesionUnit): void {
+    const members = fnCount(unit);
+
+    if (members < 5) return;
+
+    const weight = unitLoc(unit);
+    this.moduleMembers.push({ value: members, weight });
+    this.moduleGroups.push({ value: substantiveGroups(unit), weight });
+    this.moduleComplexity.push({ value: totalComplexity(unit), weight });
+  }
+
+  private addClass(unit: CohesionUnit): void {
+    const members = fnCount(unit);
+
+    if (members < 3) return;
+
+    const weight = unitLoc(unit);
+    this.classMembers.push({ value: members, weight });
+    this.classGroups.push({ value: substantiveGroups(unit), weight });
+    this.classComplexity.push({ value: totalComplexity(unit), weight });
+  }
+}
+
+function parseSource(abs: string): ParsedFile | undefined {
+  try {
+    return parseFile(abs, abs, readFileSync(abs, 'utf8')).file ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Observe every analyzable file of a repository; returns how many there were. */
+function observeRepo(root: string, observations: Observations): number {
+  let count = 0;
+
+  for (const abs of discover(root, { ignore: [] })) {
+    const file = parseSource(abs);
+
+    if (!file) continue;
+
+    observations.addFile(file);
+    count++;
+  }
+
+  return count;
+}
+
 function main(): void {
   const corpusDir = resolve(process.argv[2] ?? '/Users/rock/Projects/clone-alert/bench/repos');
   const repos = readdirSync(corpusDir, { withFileTypes: true })
@@ -83,74 +151,12 @@ function main(): void {
     .map(e => e.name)
     .sort();
 
-  const fnComplexity: Obs[] = [];
-  const classMembers: Obs[] = [];
-  const classGroups: Obs[] = [];
-  const classComplexity: Obs[] = [];
-  const moduleMembers: Obs[] = [];
-  const moduleGroups: Obs[] = [];
-  const moduleComplexity: Obs[] = [];
-
-  let totalFiles = 0;
-  const perRepo: string[] = [];
-
-  for (const repo of repos) {
-    const root = resolve(corpusDir, repo);
-
-    try {
-      if (!statSync(root).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-
-    const files = discover(root, { ignore: [] });
-    let repoFiles = 0;
-
-    for (const abs of files) {
-      let source: string;
-
-      try {
-        source = readFileSync(abs, 'utf8');
-      } catch {
-        continue;
-      }
-
-      const { file } = parseFile(abs, abs, source);
-
-      if (!file) continue;
-
-      repoFiles++;
-      totalFiles++;
-
-      for (const fn of collectFunctions(file)) {
-        const loc = file.lineAt(fn.node.end) - file.lineAt(fn.node.start) + 1;
-        fnComplexity.push({ value: fn.complexity, weight: Math.max(1, loc) });
-      }
-
-      const mod = extractModule(file, complexityOf);
-      const modFns = fnCount(mod);
-
-      if (modFns >= 5) {
-        const w = unitLoc(mod);
-        moduleMembers.push({ value: modFns, weight: w });
-        moduleGroups.push({ value: substantiveGroups(mod), weight: w });
-        moduleComplexity.push({ value: totalComplexity(mod), weight: w });
-      }
-
-      for (const cls of extractClasses(file, complexityOf)) {
-        const n = fnCount(cls);
-
-        if (n < 3) continue;
-
-        const w = unitLoc(cls);
-        classMembers.push({ value: n, weight: w });
-        classGroups.push({ value: substantiveGroups(cls), weight: w });
-        classComplexity.push({ value: totalComplexity(cls), weight: w });
-      }
-    }
-
-    perRepo.push(`- ${repo}: ${repoFiles} files`);
-  }
+  const observations = new Observations();
+  const fileCounts = repos.map(repo => observeRepo(resolve(corpusDir, repo), observations));
+  const totalFiles = fileCounts.reduce((sum, count) => sum + count, 0);
+  const perRepo = repos.map((repo, i) => `- ${repo}: ${fileCounts[i]} files`);
+  const { fnComplexity, classMembers, classGroups, classComplexity, moduleMembers, moduleGroups, moduleComplexity } =
+    observations;
 
   const header = `| metric | n | p50 | p75 | p90 | p95 | p99 |\n|---|---|---|---|---|---|---|`;
   const table = (loc: boolean): string => `### Function

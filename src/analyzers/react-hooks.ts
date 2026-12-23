@@ -1,28 +1,33 @@
 import type { OxcNode, ParsedFile } from '../types.js';
+import { nodeList } from '../walk.js';
 
 const REACT_HOOKS = new Set(['useCallback', 'useMemo', 'useEffect', 'useLayoutEffect', 'useState', 'useReducer']);
+
+/** Runtime specifiers of every `import … from 'react'`. */
+function reactSpecifiers(file: ParsedFile): OxcNode[] {
+  return nodeList(file.program.body)
+    .filter(
+      node =>
+        node.type === 'ImportDeclaration' && node.importKind !== 'type' && (node.source as OxcNode).value === 'react',
+    )
+    .flatMap(node => nodeList(node.specifiers))
+    .filter(specifier => specifier.importKind !== 'type');
+}
 
 /** Recognize named imports (including aliases) and namespace/default imports. */
 export function reactHooks(file: ParsedFile): (callee: OxcNode, shadowed?: ReadonlySet<string>) => string | undefined {
   const named = new Map<string, string>();
   const namespaces = new Set<string>();
 
-  for (const node of file.program.body as OxcNode[]) {
-    if (node.type !== 'ImportDeclaration' || node.importKind === 'type' || (node.source as OxcNode).value !== 'react')
-      continue;
+  for (const specifier of reactSpecifiers(file)) {
+    const local = String((specifier.local as OxcNode).name);
 
-    for (const specifier of node.specifiers as OxcNode[]) {
-      if (specifier.importKind === 'type') continue;
+    if (specifier.type === 'ImportSpecifier') {
+      const imported = String((specifier.imported as OxcNode).name);
 
-      const local = String((specifier.local as OxcNode).name);
-
-      if (specifier.type === 'ImportSpecifier') {
-        const imported = String((specifier.imported as OxcNode).name);
-
-        if (REACT_HOOKS.has(imported)) named.set(local, imported);
-      } else {
-        namespaces.add(local);
-      }
+      if (REACT_HOOKS.has(imported)) named.set(local, imported);
+    } else {
+      namespaces.add(local);
     }
   }
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { type Dirent, readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 
 const EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
@@ -191,6 +191,32 @@ function gitIgnoredPaths(root: string): Set<string> {
   }
 }
 
+/** Directory entries, or none when the directory is unreadable or generated as a whole. */
+function sourceEntries(dir: string): Dirent[] {
+  try {
+    const entries = readdirSync(dir, { withFileTypes: true });
+
+    // A generator sentinel marks this whole subtree as generated — skip it.
+    return entries.some(e => GENERATOR_SENTINELS.has(e.name)) ? [] : entries;
+  } catch {
+    return [];
+  }
+}
+
+function isIgnoredDir(name: string): boolean {
+  return IGNORED_DIRS.has(name) || name.startsWith('.');
+}
+
+function isAnalyzableFile(name: string, abs: string, rel: string, options: DiscoverOptions): boolean {
+  const dot = name.lastIndexOf('.');
+
+  if (dot < 0 || !EXTENSIONS.has(name.slice(dot))) return false;
+
+  if (hasIgnoredSuffix(name) || isInTestDir(rel)) return false;
+
+  return !!options.skipGeneratedCheck || !looksGeneratedOrBundled(abs);
+}
+
 /** Recursively find analyzable source files under `root`. */
 export function discover(root: string, options: DiscoverOptions): string[] {
   const absRoot = resolve(root);
@@ -206,39 +232,15 @@ export function discover(root: string, options: DiscoverOptions): string[] {
   if (gitIgnored.has('.')) return [];
 
   const walkDir = (dir: string): void => {
-    let entries: import('node:fs').Dirent[];
-
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-
-    // A generator sentinel marks this whole subtree as generated — skip it.
-    if (entries.some(e => GENERATOR_SENTINELS.has(e.name))) return;
-
-    for (const entry of entries) {
+    for (const entry of sourceEntries(dir)) {
       const abs = dir + sep + entry.name;
       const rel = relative(absRoot, abs).split(sep).join('/');
 
       if (gitIgnored.has(rel) || userIgnore.some(re => re.test(rel))) continue;
 
       if (entry.isDirectory()) {
-        if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
-
-        walkDir(abs);
-      } else if (entry.isFile()) {
-        const dot = entry.name.lastIndexOf('.');
-        const ext = dot >= 0 ? entry.name.slice(dot) : '';
-
-        if (!EXTENSIONS.has(ext)) continue;
-
-        if (hasIgnoredSuffix(entry.name)) continue;
-
-        if (isInTestDir(rel)) continue;
-
-        if (!options.skipGeneratedCheck && looksGeneratedOrBundled(abs)) continue;
-
+        if (!isIgnoredDir(entry.name)) walkDir(abs);
+      } else if (entry.isFile() && isAnalyzableFile(entry.name, abs, rel, options)) {
         found.push(abs);
       }
     }

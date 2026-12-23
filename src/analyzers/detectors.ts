@@ -8,6 +8,7 @@ import type {
   ParsedFile,
   ResolvedConfig,
 } from '../types.js';
+import { exportedDeclaration, isNode, nodeList } from '../walk.js';
 import { computeCognitiveComplexity } from './cognitive-complexity.js';
 import { extractClasses, extractModule } from './members.js';
 import { computeCohesion } from './cohesion.js';
@@ -132,26 +133,16 @@ export function isBarrelFile(file: ParsedFile): boolean {
   return reexports > 0 && other === 0;
 }
 
-function countExportedClasses(file: ParsedFile): { count: number; firstLine: number; names: string[] } {
-  const body = (file.program.body as OxcNode[]) ?? [];
-  const names: string[] = [];
-  let firstLine = 1;
+function exportedClasses(file: ParsedFile): { name: string; line: number }[] {
+  return nodeList(file.program.body).flatMap(node => {
+    const declaration = exportedDeclaration(node);
 
-  for (const node of body) {
-    let decl: OxcNode | null = null;
+    if (declaration?.type !== 'ClassDeclaration' && declaration?.type !== 'ClassExpression') return [];
 
-    if (node.type === 'ExportNamedDeclaration' && node.declaration) decl = node.declaration as OxcNode;
-    else if (node.type === 'ExportDefaultDeclaration' && node.declaration) decl = node.declaration as OxcNode;
+    const name = isNode(declaration.id) ? String(declaration.id.name) : '<anonymous>';
 
-    if (decl && (decl.type === 'ClassDeclaration' || decl.type === 'ClassExpression')) {
-      const id = decl.id as OxcNode | undefined;
-      names.push(id ? String(id.name) : '<anonymous>');
-
-      if (names.length === 1) firstLine = file.lineAt(node.start);
-    }
-  }
-
-  return { count: names.length, firstLine, names };
+    return [{ name, line: file.lineAt(node.start) }];
+  });
 }
 
 function detectGodModule(file: ParsedFile, { config, extractions }: AnalyzeContext): Finding | null {
@@ -223,18 +214,20 @@ function detectGodClasses(file: ParsedFile, { config, extractions }: AnalyzeCont
 }
 
 function detectMultipleExportedClasses(file: ParsedFile, config: ResolvedConfig): Finding | null {
-  const exported = countExportedClasses(file);
+  const classes = exportedClasses(file);
 
-  if (exported.count <= config.multipleExportedClasses.maxPerFile) return null;
+  if (classes.length <= config.multipleExportedClasses.maxPerFile) return null;
+
+  const names = classes.map(c => c.name);
 
   return {
     kind: 'multiple-exported-classes',
     file: file.relPath,
-    symbol: exported.names.join(','),
-    line: exported.firstLine,
+    symbol: names.join(','),
+    line: classes[0]?.line ?? 1,
     severity: 'info',
-    message: `${exported.count} exported classes in one file: ${exported.names.join(', ')}`,
-    data: { classes: exported.names },
+    message: `${names.length} exported classes in one file: ${names.join(', ')}`,
+    data: { classes: names },
     preliminary: config.preliminary,
   };
 }

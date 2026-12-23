@@ -15,42 +15,36 @@ export interface FunctionGroup {
 
 type ClosureGraph = ReturnType<typeof extractClosureGraph>;
 
-function functionGroups(graph: ClosureGraph, owner: FunctionUnit, clusters: string[][]): FunctionGroup[] {
-  const groups: FunctionGroup[] = [];
-  const { functions, dependencies, ownerRefs } = graph;
+/** State shared with the owner, plus every binding on a link that crosses the group boundary. */
+function externalDependencies({ functions, dependencies, ownerRefs }: ClosureGraph, members: Set<string>): string[] {
+  const external = new Set([...members].filter(name => !functions.has(name) && ownerRefs.has(name)));
 
-  for (const cluster of clusters) {
-    const members = new Set(cluster);
+  for (const [name, refs] of dependencies) {
+    const inside = members.has(name);
+    const crossing = [...refs].filter(ref => members.has(ref) !== inside && (inside || !functions.has(ref)));
 
-    const units = cluster.flatMap(name => {
-      const unit = functions.get(name);
-
-      return unit ? [unit] : [];
-    });
-
-    if (units.length < 2) continue;
-
-    const state = cluster.filter(name => !functions.has(name)).sort();
-    const external = new Set(state.filter(name => ownerRefs.has(name)));
-
-    for (const [name, refs] of dependencies) {
-      for (const ref of refs) {
-        if (members.has(name) && !members.has(ref)) external.add(ref);
-
-        if (!members.has(name) && members.has(ref) && !functions.has(ref)) external.add(ref);
-      }
-    }
-
-    groups.push({
-      functions: units
-        .sort((a, b) => a.node.start - b.node.start)
-        .map(({ name, line }) => ({ name: name.slice(owner.name.length + 1), line })),
-      state,
-      externalDependencies: [...external].sort(),
-    });
+    for (const ref of crossing) external.add(ref);
   }
 
-  return groups.sort((a, b) => b.functions.length - a.functions.length || a.functions[0]!.line - b.functions[0]!.line);
+  return [...external].sort();
+}
+
+function functionGroup(graph: ClosureGraph, owner: FunctionUnit, cluster: string[]): FunctionGroup {
+  return {
+    functions: cluster
+      .flatMap(name => graph.functions.get(name) ?? [])
+      .sort((a, b) => a.node.start - b.node.start)
+      .map(({ name, line }) => ({ name: name.slice(owner.name.length + 1), line })),
+    state: cluster.filter(name => !graph.functions.has(name)).sort(),
+    externalDependencies: externalDependencies(graph, new Set(cluster)),
+  };
+}
+
+function functionGroups(graph: ClosureGraph, owner: FunctionUnit, clusters: string[][]): FunctionGroup[] {
+  return clusters
+    .map(cluster => functionGroup(graph, owner, cluster))
+    .filter(group => group.functions.length >= 2)
+    .sort((a, b) => b.functions.length - a.functions.length || a.functions[0]!.line - b.functions[0]!.line);
 }
 
 export function collectClosureUnits(file: ParsedFile) {
@@ -86,78 +80,63 @@ export function closureAxes(members: number, groups: number, gate: GodFunctionGa
   };
 }
 
-function closureFindings(
+type ClosureUnit = ReturnType<typeof collectClosureUnits>[number];
+
+function closureFinding(
   file: ParsedFile,
-  gate: GodFunctionGate,
-  extractions: AnalyzeContext['extractions'],
-): Finding[] {
-  const units = collectClosureUnits(file);
-  const hook = reactHooks(file);
-  const findings: Finding[] = [];
+  { unit, nested, nestedComplexity }: ClosureUnit,
+  hook: ReturnType<typeof reactHooks>,
+  { config, extractions }: AnalyzeContext,
+): Finding | undefined {
+  const gate = config.godFunction ?? DEFAULT_GOD_FUNCTION;
   const minEligibleMembers = Math.min(gate.sizeMembers, gate.minMembers);
 
-  for (const { unit, nested, nestedComplexity } of units) {
-    if (nested.size < minEligibleMembers) continue;
+  if (nested.size < minEligibleMembers) return undefined;
 
-    const graph = extractClosureGraph(unit, nested, hook);
-    const members = graph.functions.size;
+  const graph = extractClosureGraph(unit, nested, hook);
+  const members = graph.functions.size;
 
-    if (members < minEligibleMembers) continue;
+  if (members < minEligibleMembers) return undefined;
 
-    const clusters = clusterDependencies(graph.dependencies);
-    const groups = functionGroups(graph, unit, clusters);
-    const { dispersion, size } = closureAxes(members, groups.length, gate);
+  const clusters = clusterDependencies(graph.dependencies);
+  const groups = functionGroups(graph, unit, clusters);
+  const { dispersion, size } = closureAxes(members, groups.length, gate);
 
-    if (!dispersion && !size) continue;
+  if (!dispersion && !size) return undefined;
 
-    if (extractions) {
-      const candidates = suggestExtractions(closureDependencyGraph(graph, unit.name), clusters);
+  const location = { kind: 'god-function', file: file.relPath, symbol: unit.name, line: unit.line } as const;
+  const candidates = extractions ? suggestExtractions(closureDependencyGraph(graph, unit.name), clusters) : [];
 
-      if (candidates.length) {
-        extractions.push({
-          kind: 'god-function',
-          file: file.relPath,
-          symbol: unit.name,
-          line: unit.line,
-          groups: candidates,
-        });
-      }
-    }
+  if (candidates.length) extractions?.push({ ...location, groups: candidates });
 
-    const axis = dispersion ? 'dispersion' : 'size';
-
-    const message = dispersion
+  return {
+    ...location,
+    severity: 'warn',
+    message: dispersion
       ? `${unit.name} has ${members} local functions across ${groups.length} dependency groups`
-      : `${unit.name} has ${members} local functions in one scope`;
-
-    findings.push({
-      kind: 'god-function',
-      file: file.relPath,
-      symbol: unit.name,
-      line: unit.line,
-      severity: 'warn',
-      message,
-      data: {
-        axis,
-        members,
-        groups,
-        groupCount: groups.length,
-        nestedComplexity,
-        totalComplexity: unit.complexity + nestedComplexity,
-      },
-    });
-  }
-
-  return findings;
+      : `${unit.name} has ${members} local functions in one scope`,
+    data: {
+      axis: dispersion ? 'dispersion' : 'size',
+      members,
+      groups,
+      groupCount: groups.length,
+      nestedComplexity,
+      totalComplexity: unit.complexity + nestedComplexity,
+    },
+  };
 }
 
 export function godFunctionAnalyzer(): Analyzer {
   return {
     name: 'god-function',
-    analyzeFile(file, { config, extractions }) {
-      const gate = config.godFunction ?? DEFAULT_GOD_FUNCTION;
+    analyzeFile(file, ctx) {
+      const gate = ctx.config.godFunction ?? DEFAULT_GOD_FUNCTION;
 
-      return gate.enabled ? closureFindings(file, gate, extractions) : [];
+      if (!gate.enabled) return [];
+
+      const hook = reactHooks(file);
+
+      return collectClosureUnits(file).flatMap(unit => closureFinding(file, unit, hook, ctx) ?? []);
     },
   };
 }

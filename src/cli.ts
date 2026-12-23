@@ -22,28 +22,39 @@ interface Args {
   help: boolean;
 }
 
+/** Options that stand alone. */
+const FLAGS = new Map<string, (args: Args) => void>([
+  ['--json', args => void (args.format = 'json')],
+  ['--details', args => void (args.details = true)],
+  ['-d', args => void (args.details = true)],
+  ['--fast', args => void (args.fast = true)],
+  ['--help', args => void (args.help = true)],
+  ['-h', args => void (args.help = true)],
+  ['--update-baseline', args => void (args.updateBaseline = true)],
+]);
+
+/** Options that take a value, written as `--name value` or `--name=value`. */
+const VALUE_OPTIONS = new Map<string, (args: Args, value: string) => void>([
+  ['--format', (args, value) => void (args.format = parseFormat(value))],
+  ['--config', (args, value) => void (args.config = value)],
+  ['--base', (args, value) => void (args.base = value)],
+  ['--baseline', (args, value) => void (args.baseline = value)],
+]);
+
 function parseArgs(argv: string[]): Args {
   const args: Args = { path: '.', format: 'text', details: false, fast: false, updateBaseline: false, help: false };
   const positional: string[] = [];
+  const queue = [...argv];
 
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+  for (let arg = queue.shift(); arg !== undefined; arg = queue.shift()) {
+    const [name, inlineValue] = splitOption(arg);
+    const setFlag = FLAGS.get(arg);
+    const setValue = VALUE_OPTIONS.get(name);
 
-    if (a === '--json') args.format = 'json';
-    else if (a === '--format') args.format = parseFormat(optionValue('--format', argv[++i]));
-    else if (a.startsWith('--format=')) args.format = parseFormat(optionValue('--format', a.slice('--format='.length)));
-    else if (a === '--details' || a === '-d') args.details = true;
-    else if (a === '--fast') args.fast = true;
-    else if (a === '--help' || a === '-h') args.help = true;
-    else if (a === '--config') args.config = optionValue('--config', argv[++i]);
-    else if (a.startsWith('--config=')) args.config = optionValue('--config', a.slice('--config='.length));
-    else if (a === '--base') args.base = optionValue('--base', argv[++i]);
-    else if (a.startsWith('--base=')) args.base = optionValue('--base', a.slice('--base='.length));
-    else if (a === '--baseline') args.baseline = optionValue('--baseline', argv[++i]);
-    else if (a.startsWith('--baseline=')) args.baseline = optionValue('--baseline', a.slice('--baseline='.length));
-    else if (a === '--update-baseline') args.updateBaseline = true;
-    else if (a.startsWith('-')) throw new Error(`unknown option '${a}'`);
-    else positional.push(a);
+    if (setFlag) setFlag(args);
+    else if (setValue) setValue(args, optionValue(name, inlineValue ?? queue.shift()));
+    else if (arg.startsWith('-')) throw new Error(`unknown option '${arg}'`);
+    else positional.push(arg);
   }
 
   if (positional.length > 1) throw new Error('expected at most one path');
@@ -51,6 +62,12 @@ function parseArgs(argv: string[]): Args {
   if (positional[0]) args.path = positional[0];
 
   return args;
+}
+
+function splitOption(arg: string): [name: string, value?: string] {
+  const equals = arg.indexOf('=');
+
+  return equals < 0 ? [arg] : [arg.slice(0, equals), arg.slice(equals + 1)];
 }
 
 function optionValue(option: string, raw: string | undefined): string {

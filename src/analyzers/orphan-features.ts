@@ -2,6 +2,8 @@ import { relative, sep } from 'node:path';
 import type { File } from 'knip/session';
 import type { Finding, OxcNode, ParsedFile } from '../types.js';
 import { isStoryPath, isTestPath } from '../discover.js';
+import { exportedDeclaration, isNode, nodeList } from '../walk.js';
+import { isFunctionNode } from './module-refs.js';
 
 // Orphan features: a callable with a single test as its only consumer in the
 // analyzed graph. It may be an unfinished feature that needs wiring into
@@ -16,60 +18,66 @@ export interface OrphanOptions {
 }
 
 export function findOrphanFeatures(options: OrphanOptions): Finding[] {
-  const findings: Finding[] = [];
-
-  for (const file of options.files) {
-    let described: File | undefined;
-
-    try {
-      // Knip stores Windows graph keys as POSIX paths. Its session API accepts
-      // absolute paths but does not normalize an already-absolute input.
-      described = options.describeFile(file.absPath.replaceAll('\\', '/'));
-    } catch {
-      continue; // a file Knip cannot describe simply yields no candidates
-    }
-
-    if (!described) continue;
-
+  return options.files.flatMap(file => {
     const callables = callableDeclarations(file.program);
 
-    for (const exported of described.exports) {
-      if (!callables.has(exported.identifier)) continue;
+    return describedExports(file, options)
+      .filter(exported => callables.has(exported.identifier))
+      .flatMap(exported => orphanFinding(file, exported, options.root));
+  });
+}
 
-      const consumers = consumersOf(exported.importLocations, options.root, file.relPath);
+type DescribedExport = File['exports'][number];
 
-      // Exactly one importer is the whole signal. None means ordinary dead code,
-      // already reported as `unused-export`. More than one means either a shared
-      // test helper (legitimate, if misplaced) or a live production consumer —
-      // both must be left alone.
-      //
-      // Note it is one *test*, not one *paired* test. Requiring `foo.ts` ↔
-      // `foo.test.ts` assumes a suite laid out one file per source file; where
-      // suites are grouped by area instead — a `spec.test.ts` covering all of
-      // `spec/` — every real orphan hides behind a test that is not its pair.
-      // Both orphans found while validating this were of exactly that shape,
-      // and dropping the requirement added no findings anywhere else.
-      if (consumers.length !== 1) continue;
-
-      const test = consumers[0]!;
-
-      if (isStoryPath(test) || !isTestPath(test)) continue;
-
-      if (isUsedWithinFile(file.source, exported.identifier)) continue;
-
-      findings.push({
-        kind: 'orphan-feature',
-        file: file.relPath,
-        symbol: exported.identifier,
-        line: exported.line,
-        severity: 'warn',
-        message: `\`${exported.identifier}\` is only used by the test \`${test}\`; connect it to production code, or remove it and its test if unneeded`,
-        data: { test },
-      });
-    }
+function describedExports(file: ParsedFile, options: OrphanOptions): readonly DescribedExport[] {
+  try {
+    // Knip stores Windows graph keys as POSIX paths. Its session API accepts
+    // absolute paths but does not normalize an already-absolute input.
+    return options.describeFile(file.absPath.replaceAll('\\', '/'))?.exports ?? [];
+  } catch {
+    return []; // a file Knip cannot describe simply yields no candidates
   }
+}
 
-  return findings;
+function orphanFinding(
+  file: ParsedFile,
+  { identifier, line, importLocations }: DescribedExport,
+  root: string,
+): Finding[] {
+  const test = onlyConsumer(consumersOf(importLocations, root, file.relPath));
+
+  if (!test || isStoryPath(test) || !isTestPath(test)) return [];
+
+  if (isUsedWithinFile(file.source, identifier)) return [];
+
+  return [
+    {
+      kind: 'orphan-feature',
+      file: file.relPath,
+      symbol: identifier,
+      line,
+      severity: 'warn',
+      message: `\`${identifier}\` is only used by the test \`${test}\`; connect it to production code, or remove it and its test if unneeded`,
+      data: { test },
+    },
+  ];
+}
+
+/**
+ * Exactly one importer is the whole signal. None means ordinary dead code,
+ * already reported as `unused-export`. More than one means either a shared
+ * test helper (legitimate, if misplaced) or a live production consumer —
+ * both must be left alone.
+ *
+ * Note it is one *test*, not one *paired* test. Requiring `foo.ts` ↔
+ * `foo.test.ts` assumes a suite laid out one file per source file; where
+ * suites are grouped by area instead — a `spec.test.ts` covering all of
+ * `spec/` — every real orphan hides behind a test that is not its pair.
+ * Both orphans found while validating this were of exactly that shape,
+ * and dropping the requirement added no findings anywhere else.
+ */
+function onlyConsumer(consumers: string[]): string | undefined {
+  return consumers.length === 1 ? consumers[0] : undefined;
 }
 
 /**
@@ -86,42 +94,20 @@ export function findOrphanFeatures(options: OrphanOptions): Finding[] {
  * written for had exactly that shape.
  */
 function callableDeclarations(program: OxcNode): Set<string> {
-  const names = new Set<string>();
-  const body = Array.isArray(program.body) ? (program.body as OxcNode[]) : [];
+  // `export function f() {}` wraps the declaration; `function f() {}` with a
+  // separate `export { f }` does not. Both are the same declaration to us.
+  const callables = nodeList(program.body)
+    .map(statement => exportedDeclaration(statement) ?? statement)
+    .flatMap(node => (node.type === 'VariableDeclaration' ? nodeList(node.declarations) : [node]))
+    .filter(isCallable);
 
-  for (const statement of body) {
-    // `export function f() {}` wraps the declaration; `function f() {}` with a
-    // separate `export { f }` does not. Both are the same declaration to us.
-    const node = asNode(statement.declaration) ?? statement;
-
-    if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
-      const id = asNode(node.id);
-
-      if (typeof id?.name === 'string') names.add(id.name);
-
-      continue;
-    }
-
-    if (node.type !== 'VariableDeclaration') continue;
-
-    const declarations = Array.isArray(node.declarations) ? (node.declarations as OxcNode[]) : [];
-
-    for (const declarator of declarations) {
-      const init = asNode(declarator.init);
-
-      if (init?.type !== 'ArrowFunctionExpression' && init?.type !== 'FunctionExpression') continue;
-
-      const id = asNode(declarator.id);
-
-      if (typeof id?.name === 'string') names.add(id.name);
-    }
-  }
-
-  return names;
+  return new Set(callables.flatMap(({ id }) => (isNode(id) && typeof id.name === 'string' ? [id.name] : [])));
 }
 
-function asNode(value: unknown): OxcNode | undefined {
-  return typeof value === 'object' && value !== null && 'type' in value ? (value as OxcNode) : undefined;
+function isCallable(node: OxcNode): boolean {
+  if (node.type === 'VariableDeclarator') return isFunctionNode(node.init);
+
+  return node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration';
 }
 
 /** Distinct importing files, relative and POSIX, excluding the file itself. */

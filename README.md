@@ -431,6 +431,7 @@ pnpm install
 pnpm test
 pnpm typecheck
 pnpm check:clones
+pnpm check:slop
 pnpm build
 pnpm test:package
 pnpm release:check

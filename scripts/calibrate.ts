@@ -30,12 +30,15 @@ function substantiveGroups(unit: CohesionUnit): number {
 
   return clusters.filter(c => c.length >= 2).length;
 }
+
 function fnCount(unit: CohesionUnit): number {
   return unit.members.filter(m => m.kind === 'function').length;
 }
+
 function totalComplexity(unit: CohesionUnit): number {
   return unit.members.reduce((s, m) => s + m.complexity, 0);
 }
+
 function unitLoc(unit: CohesionUnit): number {
   return Math.max(
     1,
@@ -59,6 +62,7 @@ function percentile(obs: Obs[], p: number, loc: boolean): number {
 
   return sorted[sorted.length - 1]!.value;
 }
+
 /** Count-based percentile (each entity = 1) — "flag the worst N% of entities". */
 const cp = (obs: Obs[], p: number): number => Math.round(percentile(obs, p, false));
 /** LOC-weighted percentile (Alves) — "N% of code volume sits below". */

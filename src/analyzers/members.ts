@@ -8,6 +8,7 @@ import { isTypeNode, walk } from '../walk.js';
 function isNode(v: unknown): v is OxcNode {
   return typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string';
 }
+
 function childNodes(node: OxcNode): OxcNode[] {
   const out: OxcNode[] = [];
 
@@ -27,9 +28,11 @@ function childNodes(node: OxcNode): OxcNode[] {
 }
 
 const FN_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
+
 function isFunctionInit(node: unknown): boolean {
   return isNode(node) && FN_TYPES.has(node.type);
 }
+
 function isInjectCall(node: unknown): boolean {
   // `inject(Foo)` — Angular-style DI.
   return (
@@ -88,6 +91,7 @@ function directDeclarations(statements: OxcNode[]): Set<string> {
 
   return names;
 }
+
 function collectDecl(node: OxcNode, names: Set<string>): void {
   switch (node.type) {
     case 'VariableDeclaration':

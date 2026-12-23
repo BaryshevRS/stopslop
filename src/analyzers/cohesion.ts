@@ -11,6 +11,7 @@ class UnionFind {
   add(x: string): void {
     if (!this.parent.has(x)) this.parent.set(x, x);
   }
+
   find(x: string): string {
     let root = x;
 
@@ -27,6 +28,7 @@ class UnionFind {
 
     return root;
   }
+
   union(a: string, b: string): void {
     this.add(a);
     this.add(b);
@@ -35,6 +37,7 @@ class UnionFind {
 
     if (ra !== rb) this.parent.set(ra, rb);
   }
+
   components(): string[][] {
     const groups = new Map<string, string[]>();
 

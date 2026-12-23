@@ -23,6 +23,7 @@ export const structureComplexityOf = (n: OxcNode): number => computeCognitiveCom
 export function functionCount(unit: CohesionUnit): number {
   return unit.members.filter(m => m.kind === 'function').length;
 }
+
 export function totalComplexity(unit: CohesionUnit): number {
   return unit.members.reduce((sum, m) => sum + m.complexity, 0);
 }

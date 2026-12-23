@@ -10,6 +10,7 @@ function mod(code: string) {
 
   return extractModule(file!, (n: OxcNode) => computeCognitiveComplexity(n));
 }
+
 function cls(code: string) {
   const { file } = parseFile('t.ts', '/t.ts', code);
 

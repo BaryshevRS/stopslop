@@ -332,6 +332,7 @@ function sortFindings(findings: Finding[]): void {
     return a.line - b.line;
   });
 }
+
 function severityRank(f: Finding): number {
   if (f.kind === 'cognitive-complexity' || f.kind === 'jsx-cognitive-complexity') {
     return (f.data?.complexity as number) ?? 0;

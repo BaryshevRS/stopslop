@@ -41,6 +41,7 @@ export interface Visitor {
  */
 export function walk(root: OxcNode, visitor: Visitor): void {
   const stack: Array<{ node: OxcNode; parent: OxcNode | null }> = [{ node: root, parent: null }];
+
   // Iterative post-order is awkward; use recursion for clarity — TS ASTs are shallow.
   function visit(node: OxcNode, parent: OxcNode | null): void {
     if (isTypeNode(node.type)) return;
@@ -63,6 +64,7 @@ export function walk(root: OxcNode, visitor: Visitor): void {
 
     visitor.leave?.(node, parent);
   }
+
   void stack;
   visit(root, null);
 }

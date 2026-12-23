@@ -58,6 +58,14 @@ describe('duplicates (Clone Alert)', () => {
     expect((clone.data?.occurrences as { file: string }[]).map(o => o.file)).toEqual(['a.ts', 'b.ts']);
   });
 
+  // Clone Alert 2.0.0 never advanced past a `#` that starts no name and ran out of memory.
+  it.each(['js', 'jsx', 'tsx'])('scans JSX text with a bare # in a .%s file', async ext => {
+    const page = `const item = <b>Accordion Item #1</b>;\n`;
+    const { findings } = await run([file(`a.${ext}`, page + block('A')), file(`b.${ext}`, page + block('B'))]);
+
+    expect(findings).toHaveLength(1);
+  });
+
   it('renamed copy-paste: invisible to the Type-1 default, caught with ignoreIdentifiers', async () => {
     const renamed = block('B').replace(/seen/g, 'cache').replace(/rows/g, 'items');
     const files = () => [file('a.ts', block('A')), file('b.ts', renamed)];

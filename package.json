@@ -76,7 +76,7 @@
     "commit-msg": "pnpm exec commitlint --edit \"$1\""
   },
   "dependencies": {
-    "clone-alert": "^2.0.0",
+    "clone-alert": "^2.2.0",
     "knip": "6.47.0",
     "oxc-parser": "^0.159.0",
     "picocolors": "^1.1.1"

@@ -1,5 +1,5 @@
+import babelParser from '@babel/eslint-parser';
 import stylistic from '@stylistic/eslint-plugin';
-import tsParser from '@typescript-eslint/parser';
 
 const exportedDeclaration = {
   selector:
@@ -16,7 +16,17 @@ export default [
   },
   {
     files: ['src/**/*.ts', 'scripts/**/*.{ts,mjs}', 'test/**/*.ts', 'hooks/**/*.mjs', '*.{ts,mjs}'],
-    languageOptions: { parser: tsParser },
+    languageOptions: {
+      parser: babelParser,
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          parserOpts: { plugins: ['typescript'] },
+        },
+      },
+    },
     plugins: { '@stylistic': stylistic },
     rules: {
       '@stylistic/lines-between-class-members': ['error', 'always', { exceptAfterSingleLine: true }],

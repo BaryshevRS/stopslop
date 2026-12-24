@@ -53,8 +53,6 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            node: 22.13.0
-          - os: ubuntu-latest
             node: 22
           - os: ubuntu-latest
             node: 24
@@ -88,3 +86,8 @@ jobs:
       - run: pnpm build
       - run: pnpm audit:prod
       - run: pnpm test:package
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.13.0
+          package-manager-cache: false
+      - run: node scripts/package-smoke.mjs

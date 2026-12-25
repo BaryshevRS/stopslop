@@ -4,6 +4,14 @@ All notable changes to StopSlop will be documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2](https://github.com/BaryshevRS/stopslop/compare/v3.1.1...v3.1.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* update Clone Alert to 2.2.1 ([a08223f](https://github.com/BaryshevRS/stopslop/commit/a08223f2688af06c75575a7d092156570fa56269))
+* upgrade Clone Alert to stop out-of-memory crashes on JSX text ([9d56e07](https://github.com/BaryshevRS/stopslop/commit/9d56e07d1f8715c2acf378104ac2c50849c9a835))
+
 ## [3.1.1](https://github.com/BaryshevRS/stopslop/compare/v3.1.0...v3.1.1) (2026-12-04)
 
 

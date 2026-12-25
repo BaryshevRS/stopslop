@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       clone-alert:
-        specifier: ^2.2.0
-        version: 2.2.0(typescript@7.1.2)
+        specifier: ^2.2.1
+        version: 2.2.1
       knip:
         specifier: 6.47.0
         version: 6.47.0
@@ -219,38 +219,38 @@ packages:
   '@clack/prompts@0.11.0':
     resolution: {integrity: sha512-pMN5FcrEw9hUkZA4f+zLlzivQSeQf5dRGJjSUbvVYDLvpKCdQx5OaknvKzgbtXOizhP+SJJJjqEbOe55uKKfAw==}
 
-  '@clone-alert/darwin-arm64@2.2.0':
-    resolution: {integrity: sha512-h5ZVyugUIqPaTudP0WMW0n+3NGTPzHGPc8rjPB6aZnPo8sEJOsV78etP9w7F0FQAJ+lun0FBsGhcpC/7kF+UAA==}
+  '@clone-alert/darwin-arm64@2.2.1':
+    resolution: {integrity: sha512-C1q9jZTCmkXAfnREUzL5EHVPqi8wq9ICoOb9SNLAfGoZk7TbJCgJ1rz/v2AZvzVeFJIZr0TMv9HdXFXsKW5OzQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@clone-alert/darwin-x64@2.2.0':
-    resolution: {integrity: sha512-+z/xZHSZVRsQ4SzE3UXB6H8iutU9rh5JPOJjpcbjDqyny0IjStSLz2lzTJDJ/nsxi4JBjPifSnbWXgSOm3SpcA==}
+  '@clone-alert/darwin-x64@2.2.1':
+    resolution: {integrity: sha512-238URetYy2ythoJ1b1MGEJi4UsexoDekDiPkl5QhFwZAI2wbcGTUtzwA2QMpqIfFI60l0xV0g4aMYvhe1qtgDA==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@clone-alert/linux-arm64-gnu@2.2.0':
-    resolution: {integrity: sha512-Sw4czjCAC6jZL/qIHBURPRU9ORMYRb9zovzbWE67HKv/DGNpPS56FrZiLVB6hcJMTCMBkv+1Pi2HcB7oN5xISw==}
+  '@clone-alert/linux-arm64-gnu@2.2.1':
+    resolution: {integrity: sha512-z3odvt1dp0zEYYbVpMhk0nKnN+jLu8w5FGmG/L6Drlk3YrkEghrOMJaEfuA9M0fQ1uCkxLhSKd6jlIXxPuUFwg==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
 
-  '@clone-alert/linux-x64-gnu@2.2.0':
-    resolution: {integrity: sha512-ppT0OJa3DeJo0YvAObmfmN7Mc+05x6FIk34zoVYXVU6znqaoEfe24l6vLUCvImTTqodwcuaOXUjBb7S1V+7Ang==}
+  '@clone-alert/linux-x64-gnu@2.2.1':
+    resolution: {integrity: sha512-0fI8kKRsKyn0LbR98dqR+AHHHyG+MdDn9DN5c0rEfpTOhdZgNwegEAz9bDGTgLnjU5OpEhS2kDslJFCdmRf/Gg==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
 
-  '@clone-alert/win32-arm64@2.2.0':
-    resolution: {integrity: sha512-9zzZg4LoIFjjBEUCYbcK1pyIrcRD34mhaYYA3oXyplX8VouMTk98/MucXQqRfX3D/IJxIkehBNa+UTT/j+p4oQ==}
+  '@clone-alert/win32-arm64@2.2.1':
+    resolution: {integrity: sha512-TaXdNjtgiuyGJbC4GcZ1wnUv5/SSq1Dh24PMA8ebZm0bZQEgBU5w0ydtVzP9W7hny9Lw4N8DoUeoU7iCshwdQA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@clone-alert/win32-x64@2.2.0':
-    resolution: {integrity: sha512-TWUgpgqUmTUvqpNOWSSFF43b/FnHNhHA4lIS0ZQSzJkrhRPAO5pWFvwpGPMkQrmPxhFlCMtWEBJtIT3E6ieNjw==}
+  '@clone-alert/win32-x64@2.2.1':
+    resolution: {integrity: sha512-/Olz+TwIVmbEGlIperaE29aA+EPy/xwWI7EojxHsxw2Fp7R9Fn7sdJmO+n3ixH/Gmv0yjp6pHmkqkvo4ss982w==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [win32]
@@ -1628,8 +1628,8 @@ packages:
     resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
     engines: {node: '>=20'}
 
-  clone-alert@2.2.0:
-    resolution: {integrity: sha512-fLyvBkrzjuRp2l1d1X3iZmOwL1EjD1Dc8os2JBhW8+2+QM+6UmkzfxpbLV7bpySWU8aVasOssjGePFtU1ky2IA==}
+  clone-alert@2.2.1:
+    resolution: {integrity: sha512-PbB3yZ7fzhZmiA/RNATVmsjNzBh29HNpmIDOFrSRfbLSPJRzrkdXyRbs7xBP8V8TTWWg6oq9U6A9FZEhnpXeDQ==}
     engines: {node: '>=22.13.0'}
     hasBin: true
     peerDependencies:
@@ -1653,7 +1653,6 @@ packages:
       '@ast-grep/napi': ^0.51.4
       '@vue/compiler-sfc': '>=3.0.0'
       svelte: '>=3.0.0'
-      typescript: '*'
     peerDependenciesMeta:
       '@angular/compiler':
         optional: true
@@ -1694,8 +1693,6 @@ packages:
       '@vue/compiler-sfc':
         optional: true
       svelte:
-        optional: true
-      typescript:
         optional: true
 
   commander@15.1.0:
@@ -2853,22 +2850,22 @@ snapshots:
       picocolors: 1.1.1
       sisteransi: 1.0.5
 
-  '@clone-alert/darwin-arm64@2.2.0':
+  '@clone-alert/darwin-arm64@2.2.1':
     optional: true
 
-  '@clone-alert/darwin-x64@2.2.0':
+  '@clone-alert/darwin-x64@2.2.1':
     optional: true
 
-  '@clone-alert/linux-arm64-gnu@2.2.0':
+  '@clone-alert/linux-arm64-gnu@2.2.1':
     optional: true
 
-  '@clone-alert/linux-x64-gnu@2.2.0':
+  '@clone-alert/linux-x64-gnu@2.2.1':
     optional: true
 
-  '@clone-alert/win32-arm64@2.2.0':
+  '@clone-alert/win32-arm64@2.2.1':
     optional: true
 
-  '@clone-alert/win32-x64@2.2.0':
+  '@clone-alert/win32-x64@2.2.1':
     optional: true
 
   '@commitlint/cli@21.2.4(conventional-commits-parser@7.1.4)(typescript@7.1.2)':
@@ -3830,15 +3827,16 @@ snapshots:
       strip-ansi: 7.2.0
       wrap-ansi: 9.0.2
 
-  clone-alert@2.2.0(typescript@7.1.2):
-    optionalDependencies:
-      '@clone-alert/darwin-arm64': 2.2.0
-      '@clone-alert/darwin-x64': 2.2.0
-      '@clone-alert/linux-arm64-gnu': 2.2.0
-      '@clone-alert/linux-x64-gnu': 2.2.0
-      '@clone-alert/win32-arm64': 2.2.0
-      '@clone-alert/win32-x64': 2.2.0
+  clone-alert@2.2.1:
+    dependencies:
       typescript: 7.1.2
+    optionalDependencies:
+      '@clone-alert/darwin-arm64': 2.2.1
+      '@clone-alert/darwin-x64': 2.2.1
+      '@clone-alert/linux-arm64-gnu': 2.2.1
+      '@clone-alert/linux-x64-gnu': 2.2.1
+      '@clone-alert/win32-arm64': 2.2.1
+      '@clone-alert/win32-x64': 2.2.1
 
   commander@15.1.0: {}
 
